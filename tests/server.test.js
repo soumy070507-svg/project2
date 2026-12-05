@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAppServer, createRequestHandler } from '../server.js';
+import vercelHandler from '../api/index.js';
+import { createAppServer, createRequestHandler } from '../src/httpHandler.js';
 import { AIProviderError, callAIProvider } from '../src/core/aiProvider.js';
 import { EphemeralRunStore } from '../src/core/runStore.js';
 import { sealRunState, unsealRunState } from '../src/core/stateCrypto.js';
@@ -347,7 +348,8 @@ test('AES-256-GCM stateToken hydrates across cold serverless instances and rejec
     body: { runId: run.runId, stateToken: token, language: 'rust' }
   };
   const mockRes = {
-    writeHead(code) {
+    setHeader() {},
+    set statusCode(code) {
       statusCode = code;
     },
     end(chunk) {
@@ -360,4 +362,26 @@ test('AES-256-GCM stateToken hydrates across cold serverless instances and rejec
   const parsed = JSON.parse(rawBody);
   assert.equal(parsed.run.language, 'rust');
   assert.ok(parsed.run.stateToken && parsed.run.stateToken !== token);
+
+  // Verify api/index.js Vercel default handler responds cleanly to GET /api/health
+  let vStatus = 0;
+  let vBody = '';
+  const vHeaders = {};
+  await vercelHandler(
+    { url: '/api/health', method: 'GET', headers: { host: 'example.vercel.app' } },
+    {
+      setHeader(k, v) {
+        vHeaders[k.toLowerCase()] = v;
+      },
+      set statusCode(c) {
+        vStatus = c;
+      },
+      end(chunk) {
+        vBody = String(chunk || '');
+      }
+    }
+  );
+  assert.equal(vStatus, 200);
+  assert.equal(JSON.parse(vBody).ok, true);
+  assert.match(vHeaders['content-type'], /application\/json/);
 });

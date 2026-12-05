@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "description": "The AI Learning Companion — Teach, Don't Tell: Socratic Binary Search tutor with server-enforced tutoring state machine.",
   "type": "module",
-  "main": "server.js",
+  "main": "src/localRunner.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
+    "start": "node src/localRunner.js",
+    "dev": "node --watch src/localRunner.js",
     "test": "node --test tests/*.test.js"
   },
   "engines": {

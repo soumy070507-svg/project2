@@ -2,16 +2,16 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getConfig, loadLocalEnv } from './src/config.js';
-import { callAIProvider } from './src/core/aiProvider.js';
-import { answerCodingHelpQuestion } from './src/core/helpChatbot.js';
-import { buildVisualizerFrames, getPublicCatalog } from './src/core/problems.js';
-import { EphemeralRunStore } from './src/core/runStore.js';
-import { TutorService } from './src/core/tutorService.js';
+import { getConfig } from './config.js';
+import { callAIProvider } from './core/aiProvider.js';
+import { answerCodingHelpQuestion } from './core/helpChatbot.js';
+import { buildVisualizerFrames, getPublicCatalog } from './core/problems.js';
+import { EphemeralRunStore } from './core/runStore.js';
+import { TutorService } from './core/tutorService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DEFAULT_PUBLIC_DIR = path.join(__dirname, 'public');
+const DEFAULT_PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 
 const MAX_BODY_BYTES = 32 * 1024;
 
@@ -38,7 +38,7 @@ const WORKER_CSP =
   "default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none';";
 
 /**
- * Creates a portable Node HTTP request handler usable by both local HTTP server
+ * Creates a portable Node HTTP request handler usable by both local Node HTTP server
  * and serverless platforms like Vercel.
  */
 export function createRequestHandler({
@@ -55,7 +55,8 @@ export function createRequestHandler({
 
   return async (req, res) => {
     try {
-      const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      const host = req.headers?.host || 'localhost';
+      const url = new URL(req.url || '/', `http://${host}`);
       const pathname = url.pathname;
 
       if (pathname === '/api/health' && req.method === 'GET') {
@@ -185,14 +186,13 @@ export function createRequestHandler({
 }
 
 /**
- * Creates the HTTP server with injectable dependencies for local execution and testing.
+ * Creates a Node HTTP server wrapping createRequestHandler for local runs and integration tests.
  */
 export function createAppServer(options = {}) {
   return http.createServer(createRequestHandler(options));
 }
 
 async function readJsonBody(req) {
-  // Support serverless runtimes (e.g. Vercel) that may pre-parse req.body
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'object' && !Array.isArray(req.body) && !Buffer.isBuffer(req.body)) {
       return req.body;
@@ -238,13 +238,21 @@ function parseJsonObjectString(raw) {
   }
 }
 
+function applyHeaders(res, headersObj) {
+  for (const [k, v] of Object.entries(headersObj)) {
+    if (typeof res.setHeader === 'function') {
+      res.setHeader(k, v);
+    }
+  }
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
-  res.writeHead(status, {
+  res.statusCode = status;
+  applyHeaders(res, {
     ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Content-Length': Buffer.byteLength(body)
+    'Cache-Control': 'no-store'
   });
   res.end(body);
 }
@@ -267,16 +275,15 @@ async function serveStaticFile(publicDir, pathname, method, res) {
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const content = await fs.readFile(filePath);
 
-    const headers = {
+    res.statusCode = 200;
+    applyHeaders(res, {
       ...SECURITY_HEADERS,
-      'Content-Type': contentType,
-      'Content-Length': content.length
-    };
+      'Content-Type': contentType
+    });
     if (normalized === '/testWorker.js') {
-      headers['Content-Security-Policy'] = WORKER_CSP;
+      res.setHeader('Content-Security-Policy', WORKER_CSP);
     }
 
-    res.writeHead(200, headers);
     if (method === 'HEAD') {
       return res.end();
     }
@@ -284,17 +291,4 @@ async function serveStaticFile(publicDir, pathname, method, res) {
   } catch {
     return sendJson(res, 404, { error: 'Not found', code: 'NOT_FOUND' });
   }
-}
-
-// Start server directly only when run as standalone CLI entry point (not when imported on Vercel)
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
-if (isMain && !process.env.VERCEL) {
-  loadLocalEnv();
-  const config = getConfig(process.env);
-  const server = createAppServer({ getConfigFn: () => getConfig(process.env) });
-  server.listen(config.port, () => {
-    console.log(
-      `AI Learning Companion listening on http://localhost:${config.port} (AI provider: ${config.provider}, configured: ${config.aiConfigured})`
-    );
-  });
 }
