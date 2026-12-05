@@ -1,0 +1,22 @@
+{
+  "name": "ai-learning-companion",
+  "version": "1.0.0",
+  "description": "The AI Learning Companion — Teach, Don't Tell: Socratic Binary Search tutor with server-enforced tutoring state machine.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "ai-tutor",
+    "binary-search",
+    "socratic-learning",
+    "education"
+  ],
+  "license": "MIT"
+}

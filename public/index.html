@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The AI Learning Companion — Teach, Don’t Tell</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#answer-input">Skip to answer composer</a>
+
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M4 6.5A2.5 2.5 0 0 1 6.5 4H11v16H6.5A2.5 2.5 0 0 1 4 17.5v-11Zm9-2.5h4.5A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5H13V4Z"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M15.5 9.5h2M15.5 13h2M6.5 9.5h2M6.5 13h2"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">The AI Learning Companion</h1>
+            <p class="brand-subtitle">Teach, Don’t Tell &middot; Binary Search Tutor</p>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <div id="ai-status-pill" class="status-pill" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="ai-status-text">Checking AI status…</span>
+          </div>
+
+          <button
+            type="button"
+            id="sound-toggle-btn"
+            class="toggle-btn"
+            aria-pressed="false"
+            aria-label="Toggle subtle touch sound feedback"
+          >
+            <span class="toggle-icon" aria-hidden="true" id="sound-icon"></span>
+            <span id="sound-label">Sound: Off</span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="learning-path" aria-label="Learning flow stages">
+        <ol class="path-steps" id="learning-path-steps">
+          <li class="path-step is-active" data-stage="read" aria-current="step">
+            <span class="step-num" aria-hidden="true">1</span>
+            <span>Read the challenge</span>
+          </li>
+          <li class="path-step" data-stage="think">
+            <span class="step-num" aria-hidden="true">2</span>
+            <span>Think it through</span>
+          </li>
+          <li class="path-step" data-stage="hint">
+            <span class="step-num" aria-hidden="true">3</span>
+            <span>Get a hint</span>
+          </li>
+          <li class="path-step" data-stage="reflect">
+            <span class="step-num" aria-hidden="true">4</span>
+            <span>Reflect</span>
+          </li>
+        </ol>
+      </nav>
+    </header>
+
+    <main class="workspace-grid">
+      <!-- Left / Top Sticky Panel: Practice Problem & Concept Card -->
+      <aside class="reference-column" aria-label="Binary Search concept and practice problem">
+        <section class="card problem-card" aria-labelledby="problem-heading">
+          <div class="card-header-row">
+            <div>
+              <span class="eyebrow">Active Practice Problem</span>
+              <h2 id="problem-heading" class="card-title">Trace Binary Search</h2>
+            </div>
+            <div class="target-badge" aria-label="Target element is 31">
+              <span class="target-label">Target</span>
+              <span class="target-value">31</span>
+            </div>
+          </div>
+
+          <p class="problem-lead">
+            Sorted array (zero-based indexing). Tap any element below to place your own
+            <code>L</code>, <code>M</code>, or <code>H</code> scratchpad pin while reasoning—nothing
+            is graded from pins.
+          </p>
+
+          <div class="array-board" role="group" aria-label="Sorted array elements and zero-based indices">
+            <div id="array-cells" class="array-cells"></div>
+            <div class="scratchpad-bar">
+              <span class="scratchpad-hint">Personal trace pins (optional)</span>
+              <button type="button" id="clear-pins-btn" class="text-btn" hidden>Clear pins</button>
+            </div>
+          </div>
+
+          <div class="task-checklist">
+            <h3 class="sub-heading">Your explanation should include:</h3>
+            <ol id="task-items-list" class="numbered-list"></ol>
+          </div>
+        </section>
+
+        <details class="card concept-card" id="concept-details" open>
+          <summary class="concept-summary">
+            <div>
+              <span class="eyebrow">Concept Card</span>
+              <span class="summary-title">Binary Search Reference Notes</span>
+            </div>
+            <span class="chevron" aria-hidden="true"></span>
+          </summary>
+
+          <div class="concept-body">
+            <div class="concept-block">
+              <h3 class="sub-heading">Learning Objective</h3>
+              <p id="concept-objective" class="body-sm"></p>
+            </div>
+
+            <div class="concept-block">
+              <h3 class="sub-heading">How It Works</h3>
+              <p id="concept-overview" class="body-sm"></p>
+              <ol id="concept-steps" class="numbered-list compact-list"></ol>
+            </div>
+
+            <div class="concept-block">
+              <h3 class="sub-heading">Key Properties</h3>
+              <ul id="concept-points" class="bullet-list compact-list"></ul>
+            </div>
+          </div>
+        </details>
+      </aside>
+
+      <!-- Right / Main Column: Tutoring Session & Composer -->
+      <section class="tutor-column" aria-label="Interactive tutoring session">
+        <div class="card session-card">
+          <div class="session-toolbar">
+            <div class="turn-progress" aria-live="polite">
+              <span id="turn-counter-text" class="counter-primary">Turn 1 of 3</span>
+              <div class="turn-pips" id="turn-pips" aria-hidden="true">
+                <span class="pip"></span>
+                <span class="pip"></span>
+                <span class="pip"></span>
+              </div>
+            </div>
+
+            <div class="meter-group">
+              <span id="hint-counter-badge" class="meta-badge">Hints: 0 of 2</span>
+              <span id="clarify-status-badge" class="meta-badge">Clarification: Ready</span>
+            </div>
+          </div>
+
+          <div
+            id="conversation-log"
+            class="conversation-log"
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            aria-label="Tutoring conversation"
+          >
+            <!-- Initial welcome card rendered by app.js -->
+          </div>
+
+          <!-- End-of-run Understanding Summary -->
+          <section
+            id="summary-section"
+            class="summary-panel"
+            aria-labelledby="summary-heading"
+            hidden
+          ></section>
+
+          <!-- Provider Failure / Retry Banner -->
+          <div id="error-banner" class="error-banner" role="alert" hidden>
+            <div class="error-banner-body">
+              <strong id="error-banner-title">AI Tutor Unavailable</strong>
+              <p id="error-banner-message" class="body-sm"></p>
+            </div>
+            <div class="error-banner-actions">
+              <button type="button" id="retry-ai-btn" class="btn btn-primary">
+                Retry AI Tutor
+              </button>
+              <button type="button" id="use-fallback-btn" class="btn btn-secondary">
+                Use Fallback Guidance
+              </button>
+            </div>
+          </div>
+
+          <!-- Response Composer -->
+          <form id="answer-form" class="composer" novalidate>
+            <div class="composer-header">
+              <label for="answer-input" class="composer-label">
+                Explain your Binary Search trace
+              </label>
+              <button
+                type="button"
+                id="insert-template-btn"
+                class="text-btn"
+                title="Insert an empty trace template without clues"
+              >
+                Insert starter template
+              </button>
+            </div>
+
+            <textarea
+              id="answer-input"
+              name="answer"
+              rows="4"
+              maxlength="4000"
+              placeholder="Partial work is welcome. Example: start with low = 0, high = 8, then show each mid, array[mid], boundary update, final index, and inspected count..."
+            ></textarea>
+
+            <div class="composer-footer">
+              <p class="helper-text" id="composer-helper">
+                Every submission counts as 1 turn (max 3). Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> to send.
+              </p>
+
+              <div class="composer-actions">
+                <button
+                  type="button"
+                  id="show-solution-btn"
+                  class="btn btn-ghost"
+                >
+                  Show Solution
+                </button>
+                <button
+                  type="submit"
+                  id="submit-answer-btn"
+                  class="btn btn-primary"
+                >
+                  <span id="submit-btn-text">Submit Answer</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <div id="visual-feedback-toast" class="feedback-toast" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
