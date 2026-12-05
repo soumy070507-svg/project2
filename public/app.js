@@ -178,22 +178,28 @@ function bindEvents() {
   els.soundToggleBtn.addEventListener('click', () => {
     feedback.setEnabled(!feedback.isEnabled());
     renderSoundToggle();
+    showToast(feedback.isEnabled() ? 'Touch sound ON (Loud tactile click)' : 'Touch sound OFF');
   });
 
   els.helpBotToggleBtn.addEventListener('click', () => {
     const open = els.helpChatbotDrawer.hidden;
     els.helpChatbotDrawer.hidden = !open;
     els.helpBotToggleBtn.setAttribute('aria-expanded', String(open));
+    feedback.notify('tap');
     if (open) els.chatbotInput.focus();
   });
 
   els.closeChatbotBtn.addEventListener('click', () => {
     els.helpChatbotDrawer.hidden = true;
     els.helpBotToggleBtn.setAttribute('aria-expanded', 'false');
+    feedback.notify('tap');
   });
 
   els.leftTabs.forEach((tab) => {
-    tab.addEventListener('click', () => switchLeftTab(tab.dataset.leftTab));
+    tab.addEventListener('click', () => {
+      feedback.notify('tap');
+      switchLeftTab(tab.dataset.leftTab);
+    });
   });
 
   els.questionSearchInput.addEventListener('input', () => {
@@ -270,18 +276,29 @@ function bindEvents() {
   });
 
   // Visualizer controls
-  els.visPrevBtn.addEventListener('click', () => stepVisualizer(-1));
-  els.visNextBtn.addEventListener('click', () => stepVisualizer(1));
+  els.visPrevBtn.addEventListener('click', () => {
+    feedback.notify('tap');
+    stepVisualizer(-1);
+  });
+  els.visNextBtn.addEventListener('click', () => {
+    feedback.notify('tap');
+    stepVisualizer(1);
+  });
   els.visResetBtn.addEventListener('click', () => {
+    feedback.notify('tap');
     stopVisPlay();
     state.visIndex = 0;
     renderVisualizer();
   });
-  els.visPlayBtn.addEventListener('click', toggleVisPlay);
+  els.visPlayBtn.addEventListener('click', () => {
+    feedback.notify('tap');
+    toggleVisPlay();
+  });
 
   // Help Chatbot
   document.querySelectorAll('.chat-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
+      feedback.notify('send');
       sendHelpChat(chip.dataset.chatQ);
     });
   });
@@ -289,6 +306,7 @@ function bindEvents() {
     e.preventDefault();
     const q = els.chatbotInput.value.trim();
     if (!q) return;
+    feedback.notify('send');
     els.chatbotInput.value = '';
     sendHelpChat(q);
   });
@@ -399,6 +417,7 @@ function renderLanguagePills() {
 
 async function switchProblem(problemId) {
   if (state.loading || problemId === state.selectedProblemId) return;
+  feedback.notify('tap');
   stopVisPlay();
   state.selectedProblemId = problemId;
   state.activeTestCaseIdx = 0;
@@ -415,6 +434,7 @@ async function switchProblem(problemId) {
 
 async function switchLanguage(langId) {
   if (state.loading || langId === state.selectedLanguage) return;
+  feedback.notify('tap');
   state.codeDrafts[`${state.selectedProblemId}:${state.selectedLanguage}`] = els.codeInput.value;
   state.selectedLanguage = langId;
   renderLanguagePills();
@@ -770,6 +790,7 @@ function renderTestCasesConsole() {
     const mark = tc.passed === true ? '✓ ' : tc.passed === false ? '✗ ' : '';
     btn.textContent = `${mark}Case ${tc.id}`;
     btn.addEventListener('click', () => {
+      feedback.notify('tap');
       state.activeTestCaseIdx = idx;
       renderTestCasesConsole();
     });

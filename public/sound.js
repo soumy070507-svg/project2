@@ -1,7 +1,7 @@
 const SOUND_PREF_KEY = 'ailc_sound_enabled';
 
 /**
- * Generates subtle, short, local Web Audio API tactile sounds and optional light haptics.
+ * Generates crisp, responsive Web Audio API tactile sounds and optional light haptics.
  * Sound is OFF by default, never plays on page load, and never fetches external audio.
  */
 export class TactileFeedback {
@@ -31,10 +31,10 @@ export class TactileFeedback {
     if (this.enabled) {
       this.playTone('toggle');
     }
-    this.triggerHaptic(8);
+    this.triggerHaptic(14);
   }
 
-  triggerHaptic(durationMs = 10) {
+  triggerHaptic(durationMs = 14) {
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(durationMs);
@@ -45,17 +45,17 @@ export class TactileFeedback {
   }
 
   /**
-   * @param {'send' | 'hint' | 'clarify' | 'complete' | 'error' | 'toggle' | 'pin'} kind
+   * @param {'tap' | 'send' | 'hint' | 'clarify' | 'complete' | 'error' | 'toggle' | 'pin'} kind
    */
   notify(kind) {
-    if (kind === 'send' || kind === 'pin' || kind === 'complete') {
-      this.triggerHaptic(kind === 'complete' ? 14 : 8);
+    if (kind === 'send' || kind === 'pin' || kind === 'tap' || kind === 'complete') {
+      this.triggerHaptic(kind === 'complete' ? 18 : 12);
     }
     if (!this.enabled) return;
     this.playTone(kind);
   }
 
-  playTone(kind) {
+  async playTone(kind) {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
@@ -64,29 +64,52 @@ export class TactileFeedback {
         this.ctx = new AudioCtx();
       }
       if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+        await this.ctx.resume();
       }
 
       const now = this.ctx.currentTime;
-      if (kind === 'send') {
-        this._beep(440, 0.055, 0.045, now, 'sine');
-      } else if (kind === 'pin') {
-        this._beep(520, 0.04, 0.03, now, 'sine');
+      if (kind === 'tap' || kind === 'pin') {
+        // Crisp mechanical tactile pop (pitch sweep)
+        this._tactileClick(820, 220, 0.045, 0.28, now);
+      } else if (kind === 'send') {
+        this._tactileClick(640, 320, 0.05, 0.26, now);
+        this._beep(587.33, 0.075, 0.22, now + 0.035, 'triangle');
       } else if (kind === 'toggle') {
-        this._beep(523.25, 0.06, 0.04, now, 'sine');
+        this._tactileClick(740, 360, 0.04, 0.24, now);
+        this._beep(659.25, 0.09, 0.26, now + 0.03, 'triangle');
       } else if (kind === 'hint' || kind === 'clarify') {
-        this._beep(440, 0.07, 0.04, now, 'triangle');
-        this._beep(554.37, 0.09, 0.04, now + 0.065, 'triangle');
+        this._beep(523.25, 0.09, 0.26, now, 'triangle');
+        this._beep(659.25, 0.12, 0.26, now + 0.075, 'triangle');
       } else if (kind === 'complete') {
-        this._beep(523.25, 0.08, 0.045, now, 'sine');
-        this._beep(659.25, 0.08, 0.045, now + 0.075, 'sine');
-        this._beep(783.99, 0.14, 0.045, now + 0.15, 'sine');
+        this._beep(523.25, 0.1, 0.28, now, 'triangle');
+        this._beep(659.25, 0.1, 0.28, now + 0.085, 'triangle');
+        this._beep(783.99, 0.18, 0.3, now + 0.17, 'triangle');
       } else if (kind === 'error') {
-        this._beep(260, 0.1, 0.035, now, 'sine');
+        this._beep(260, 0.11, 0.24, now, 'sawtooth');
+        this._beep(195, 0.13, 0.22, now + 0.09, 'sawtooth');
       }
     } catch {
       // Never fail if audio playback is blocked or unsupported
     }
+  }
+
+  _tactileClick(startFreq, endFreq, duration, peakGain, startTime) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(startFreq, startTime);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
+
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.015);
   }
 
   _beep(freq, duration, peakGain, startTime, type) {
@@ -96,8 +119,8 @@ export class TactileFeedback {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, startTime);
 
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.exponentialRampToValueAtTime(peakGain, startTime + 0.01);
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     osc.connect(gain);

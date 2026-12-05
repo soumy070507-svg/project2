@@ -246,6 +246,25 @@ p {
   color: var(--accent-ink);
 }
 
+.icon-pill-btn:active,
+.btn:active:not(:disabled),
+.btn-xs:active,
+.lang-pill:active,
+.pane-tab:active,
+.browser-tab:active,
+.tc-tab:active,
+.company-pill:active,
+.company-dir-btn:active {
+  transform: scale(0.95);
+}
+
+.icon-pill-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.16);
+}
+
 .btn-help-trigger {
   background: var(--accent);
   color: #ffffff;
