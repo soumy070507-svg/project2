@@ -57,7 +57,9 @@ export function createRequestHandler({
     try {
       const host = req.headers?.host || 'localhost';
       const url = new URL(req.url || '/', `http://${host}`);
-      const pathname = url.pathname;
+      const rewrittenPath = url.searchParams.get('__path');
+      const pathname =
+        rewrittenPath && rewrittenPath.startsWith('/api/') ? rewrittenPath : url.pathname;
 
       if (pathname === '/api/health' && req.method === 'GET') {
         const config = getConfigFn();

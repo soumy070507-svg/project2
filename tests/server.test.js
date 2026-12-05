@@ -368,7 +368,7 @@ test('AES-256-GCM stateToken hydrates across cold serverless instances and rejec
   let vBody = '';
   const vHeaders = {};
   await vercelHandler(
-    { url: '/api/health', method: 'GET', headers: { host: 'example.vercel.app' } },
+    { url: '/api/index.js?__path=/api/health', method: 'GET', headers: { host: 'example.vercel.app' } },
     {
       setHeader(k, v) {
         vHeaders[k.toLowerCase()] = v;
