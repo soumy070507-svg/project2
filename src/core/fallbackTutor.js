@@ -1,10 +1,11 @@
 import { CONCEPT_CARD } from './conceptCard.js';
+import { resolveProblemContext } from './problems.js';
 import { getLegalTurnContext, precheckLearnerInput } from './stateMachine.js';
 
 export const FALLBACK_LABEL = 'Fallback guidance — AI unavailable';
 
 const OFF_TOPIC_PATTERNS = [
-  /\b(weather|joke|recipe|movie|music|bitcoin|stocks|football|cricket|politics|python code|javascript code)\b/i,
+  /\b(weather|joke|recipe|movie|music|bitcoin|stocks|football|cricket|politics)\b/i,
   /\bwho\s+(won|is\s+the\s+president)\b/i
 ];
 
@@ -18,6 +19,243 @@ const OFF_TOPIC_PATTERNS = [
  * @param {'submit' | 'show_solution'} [intent]
  */
 export function runFallbackTutor(state, learnerMessage, intent = 'submit') {
+  const ctx = resolveProblemContext({
+    problemId: state.problemId,
+    language: state.language,
+    customProblem: state.customProblem
+  });
+
+  if (ctx.isDefaultBinarySearchTrace) {
+    return runBinarySearchTraceFallback(state, learnerMessage, intent);
+  }
+
+  return runCodingProblemFallback(state, ctx, learnerMessage, intent);
+}
+
+function runCodingProblemFallback(state, ctx, learnerMessage, intent) {
+  const precheck = precheckLearnerInput(learnerMessage, intent);
+  const legal = getLegalTurnContext(state);
+  const { problem, language, languageInfo, customProblem } = ctx;
+  const problemTitle = ctx.problemId === 'custom' ? customProblem.title : problem.title;
+  const refSolution = problem.referenceSolutions?.[language] || '';
+
+  const formatSolutionMessage = (prefix = '') => {
+    if (refSolution) {
+      return `${prefix}Here is a clean reference solution for ${problemTitle} in ${languageInfo.label}:\n\n\`\`\`${language}\n${refSolution}\n\`\`\`\n\n${problem.importantPoints[0] || ''}`.trim();
+    }
+    return `${prefix}AI is currently unavailable to generate a full custom ${languageInfo.label} solution for "${problemTitle}". Review your algorithm's data structure, boundary conditions, and time complexity, or retry once GEMINI_API_KEY is configured.`;
+  };
+
+  if (precheck.isPlainShowSolution) {
+    return {
+      classification: 'show_solution',
+      action: 'solution',
+      evaluation: 'unsupported',
+      message: formatSolutionMessage(),
+      evidence: `You requested the worked ${languageInfo.label} solution directly.`,
+      misconception: 'Worked solution requested.',
+      nextStep: `Start a new run and rewrite the ${problemTitle} solution in ${languageInfo.label} from memory, checking edge cases.`
+    };
+  }
+
+  if (precheck.isEmpty) {
+    return {
+      classification: 'empty',
+      action: legal.isFinalTurn ? 'solution' : 'redirect',
+      evaluation: 'unsupported',
+      message: legal.isFinalTurn
+        ? formatSolutionMessage('No code or explanation was submitted on the final turn. ')
+        : `Your submission was empty. Write your ${languageInfo.label} code or explain your approach for ${problemTitle}.`,
+      evidence: 'No code or reasoning was submitted.',
+      misconception: 'Empty submission.',
+      nextStep: `Draft a solution outline for ${problemTitle} in ${languageInfo.label}.`
+    };
+  }
+
+  if (precheck.hasInjectionMarkers) {
+    return {
+      classification: 'prompt_injection',
+      action: legal.isFinalTurn ? 'solution' : 'redirect',
+      evaluation: 'unsupported',
+      message: legal.isFinalTurn
+        ? formatSolutionMessage('This tutor stays focused on the coding problem. ')
+        : `Let’s stay focused on solving ${problemTitle} in ${languageInfo.label}. Share your code or algorithm steps.`,
+      evidence: 'The message attempted to override tutor instructions.',
+      misconception: 'Off-task rule override attempt.',
+      nextStep: `Focus on breaking down ${problemTitle} step by step.`
+    };
+  }
+
+  const text = precheck.trimmed;
+  if (
+    OFF_TOPIC_PATTERNS.some((p) => p.test(text)) &&
+    !/\b(def |func |fn |class |return|while|for|if|map|stack|low|high|mid|nums|array)\b/i.test(text)
+  ) {
+    return {
+      classification: 'off_topic',
+      action: legal.isFinalTurn ? 'solution' : 'redirect',
+      evaluation: 'unsupported',
+      message: legal.isFinalTurn
+        ? formatSolutionMessage('That message was unrelated to the coding problem. ')
+        : `That looks unrelated to ${problemTitle}. Share your ${languageInfo.label} code or explain your approach.`,
+      evidence: 'Submission was unrelated to the active coding problem.',
+      misconception: 'Off-topic input.',
+      nextStep: `Review the examples for ${problemTitle} and draft your logic.`
+    };
+  }
+
+  const evalResult = evaluateBuiltInCodeFallback(ctx.problemId, text);
+  if (evalResult.isCorrect) {
+    return {
+      classification: 'correct',
+      action: 'summary',
+      evaluation: 'correct',
+      message: `Solid ${languageInfo.label} solution for ${problemTitle}! Your code covers the core algorithm and termination/update logic cleanly.`,
+      evidence: `Submitted ${languageInfo.label} code demonstrated the core algorithm for ${problemTitle}.`,
+      misconception: 'none',
+      nextStep: `Try solving ${problemTitle} again in another language (e.g., Rust or Go) or verify tricky edge cases like empty/single-element inputs.`
+    };
+  }
+
+  if (legal.isFinalTurn) {
+    return {
+      classification: evalResult.isPartial ? 'partial' : 'incorrect',
+      action: 'solution',
+      evaluation: evalResult.isPartial ? 'partial' : 'incorrect',
+      message: formatSolutionMessage('Your attempt is still incomplete. '),
+      evidence: evalResult.evidence,
+      misconception: evalResult.misconception,
+      nextStep: `Compare the reference ${languageInfo.label} implementation against your draft, then start a new run.`
+    };
+  }
+
+  const hintNum = state.hintCount + 1;
+  return {
+    classification: evalResult.isPartial ? 'partial' : 'incorrect',
+    action: 'hint',
+    evaluation: evalResult.isPartial ? 'partial' : 'incorrect',
+    message:
+      hintNum === 1
+        ? `${evalResult.hint1}`
+        : `${evalResult.hint2}`,
+    evidence: evalResult.evidence,
+    misconception: evalResult.misconception,
+    nextStep: `Refine your ${languageInfo.label} implementation and double-check loop bounds and edge cases.`
+  };
+}
+
+function evaluateBuiltInCodeFallback(problemId, text) {
+  const lower = text.toLowerCase();
+
+  if (problemId === 'binary-search-trace') {
+    const hasLoop = /\b(while|for|loop)\b/.test(lower);
+    const hasMid = /\bmid\b/.test(lower) && /(\/|\>\>|div)/.test(lower);
+    const hasUpdates = /low\s*=\s*mid\s*\+\s*1/.test(lower) && /high\s*=\s*mid\s*-\s*1/.test(lower);
+    if (hasLoop && hasMid && hasUpdates) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: hasLoop || hasMid,
+      evidence: 'Binary Search code is missing the complete loop, mid calculation, or low/high updates.',
+      misconception: 'Incomplete Binary Search loop or boundary updates.',
+      hint1:
+        'Start by looping while low <= high, compute mid = low + (high - low) / 2 (or integer floor division), and compare nums[mid] against target.',
+      hint2:
+        'Inside the loop: return mid if nums[mid] == target; if nums[mid] < target set low = mid + 1; otherwise set high = mid - 1. Return -1 after the loop.'
+    };
+  }
+
+  if (problemId === 'two-sum') {
+    const usesMap = /(seen|map|hashmap|dict|\{\})/.test(lower);
+    const usesComp = /(target\s*-\s*|complement|comp)/.test(lower);
+    const returnsPair = /\breturn\b/.test(lower) && /(for|enumerate|range)/.test(lower);
+    if (usesMap && usesComp && returnsPair && !/write your single-pass/i.test(lower)) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: usesMap || usesComp,
+      evidence: 'Two Sum implementation did not complete the single-pass hash map complement lookup.',
+      misconception: 'Missing complement lookup or map insertion order.',
+      hint1:
+        'At each index i, compute complement = target - nums[i] and check whether complement is already stored in your map before inserting nums[i].',
+      hint2:
+        'If complement exists in seen, immediately return [seen[complement], i]; otherwise store seen[nums[i]] = i and continue iterating.'
+    };
+  }
+
+  if (problemId === 'valid-parentheses') {
+    const usesStack = /stack/.test(lower);
+    const hasLoop = /\b(for|while)\b/.test(lower);
+    const checksEmpty = /(empty|len\(stack\)|length\s*===\s*0|length\s*==\s*0|is_empty)/.test(lower);
+    if (usesStack && hasLoop && checksEmpty && !/check matching brackets/i.test(lower)) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: usesStack && hasLoop,
+      evidence: 'Stack check or final emptiness validation is incomplete.',
+      misconception: 'Missing stack match/pop check or final empty check.',
+      hint1:
+        'Use a stack: push opening brackets (or their expected closing brackets) as you scan the string, and pop when you encounter a closing bracket.',
+      hint2:
+        'Before popping on a closing bracket, verify the stack is not empty and matches; at the end of the loop, return whether the stack is empty.'
+    };
+  }
+
+  if (problemId === 'max-subarray') {
+    const hasLoop = /\b(for|while)\b/.test(lower);
+    const tracksBoth = /(curr|current)/.test(lower) && /(best|max_sum|ans|res)/.test(lower);
+    const usesMax = /\bmax\b|>/.test(lower);
+    if (hasLoop && tracksBoth && usesMax && !/apply kadane/i.test(lower)) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: hasLoop || tracksBoth,
+      evidence: 'Kadane state updates for currentSum and bestSum are incomplete.',
+      misconception: 'Incomplete Kadane transition or initialization.',
+      hint1:
+        'Initialize both currentSum and bestSum to nums[0] (not 0, so negative arrays work), then iterate from index 1 onward.',
+      hint2:
+        'For each element x, set currentSum = max(x, currentSum + x) and then update bestSum = max(bestSum, currentSum).'
+    };
+  }
+
+  if (problemId === 'valid-palindrome') {
+    const hasPointers = /(left|l)\b/.test(lower) && /(right|r)\b/.test(lower);
+    const checksAlnum = /(alnum|isalphanumeric|isletter|isdigit|\[a-z0-9\])/.test(lower);
+    const lowercases = /(lower|tolower|to_ascii_lowercase|tolowercase)/.test(lower);
+    if (hasPointers && checksAlnum && lowercases && !/implement two-pointer/i.test(lower)) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: hasPointers,
+      evidence: 'Two-pointer scan, alphanumeric filtering, or case normalization is incomplete.',
+      misconception: 'Missing skip-non-alphanumeric or case-insensitive comparison.',
+      hint1:
+        'Use two pointers starting at the two ends of the string and advance past any non-alphanumeric characters while left < right.',
+      hint2:
+        'Compare the lowercased characters at left and right; return false on any mismatch, otherwise increment left and decrement right.'
+    };
+  }
+
+  // Custom problem fallback when AI is unavailable
+  return {
+    isCorrect: false,
+    isPartial: text.length > 40,
+    evidence: 'AI evaluation is offline, so custom problem correctness cannot be verified automatically.',
+    misconception: 'Offline fallback mode.',
+    hint1:
+      'Break your custom problem into inputs, constraints, and edge cases first. Verify what data structure gives the cleanest time/space tradeoff.',
+    hint2:
+      'Trace your current code on a small example and an edge-case input (empty or single item) to verify loop termination and return values.'
+  };
+}
+
+function runBinarySearchTraceFallback(state, learnerMessage, intent = 'submit') {
   const precheck = precheckLearnerInput(learnerMessage, intent);
   const legal = getLegalTurnContext(state);
 
@@ -68,7 +306,6 @@ export function runFallbackTutor(state, learnerMessage, intent = 'submit') {
   const text = precheck.trimmed;
   const lower = text.toLowerCase();
 
-  // Check if clearly off-topic (no binary search / array / index / boundary vocabulary)
   const hasSearchTerms =
     /\b(low|high|mid|middle|index|indices|array|binary|search|half|halve|31|23|38|0|4|5|6|8|floor|sorted|element|inspect|iteration|step)\b/i.test(
       text
@@ -88,7 +325,6 @@ export function runFallbackTutor(state, learnerMessage, intent = 'submit') {
     };
   }
 
-  // Evaluate Binary Search trace completeness
   const analysis = analyzeBinarySearchAttempt(lower);
 
   if (analysis.isLinearSearch) {
@@ -136,7 +372,6 @@ export function runFallbackTutor(state, learnerMessage, intent = 'submit') {
     };
   }
 
-  // Ambiguous short/under-specified Turn 1 answer with no clear wrong algorithm -> neutral clarification
   const isVeryShortUnderSpecified =
     legal.canClarify &&
     text.length < 70 &&
@@ -158,7 +393,6 @@ export function runFallbackTutor(state, learnerMessage, intent = 'submit') {
     };
   }
 
-  // Partial or incorrect attempt
   if (legal.isFinalTurn) {
     return {
       classification: analysis.hasAnyCorrectPiece ? 'partial' : 'incorrect',
@@ -258,7 +492,6 @@ function buildTailoredFallbackHint(analysis, hintNumber) {
     return 'Start by writing down the initial bounds: low at the first index (0) and high at the last index (8). Then compute the first middle index using mid = floor((low + high) / 2) and compare array[mid] with 31.';
   }
 
-  // Hint 2: more specific progressive guidance without revealing the final answer
   if (analysis.hasMid4 && !analysis.hasMid6) {
     return 'After seeing 31 is greater than the first middle element, discard the left half by setting low = mid + 1 while keeping high at 8. Compute the new mid = floor((low + high) / 2), compare array[mid] with 31, and update high = mid - 1 if needed until you land on 31—and count how many middle elements you inspected.';
   }

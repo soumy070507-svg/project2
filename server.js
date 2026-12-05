@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { getConfig, loadLocalEnv } from './src/config.js';
 import { callAIProvider } from './src/core/aiProvider.js';
 import { getPublicConceptCard } from './src/core/conceptCard.js';
+import { getPublicCatalog } from './src/core/problems.js';
 import { EphemeralRunStore } from './src/core/runStore.js';
 import { TutorService } from './src/core/tutorService.js';
 
@@ -12,7 +13,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_PUBLIC_DIR = path.join(__dirname, 'public');
 
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 32 * 1024;
 
 const MIME_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -59,19 +60,37 @@ export function createAppServer({
           aiConfigured: config.aiConfigured,
           provider: config.provider,
           model: config.aiConfigured ? config.activeModel : null,
-          conceptCard: getPublicConceptCard()
+          conceptCard: getPublicConceptCard(),
+          catalog: getPublicCatalog()
         });
       }
 
       if (pathname === '/api/run/start' && req.method === 'POST') {
-        const run = tutorService.startRun();
+        const body = await readJsonBody(req);
+        const run = tutorService.startRun({
+          problemId: typeof body?.problemId === 'string' ? body.problemId : undefined,
+          language: typeof body?.language === 'string' ? body.language : undefined,
+          customProblem: body?.customProblem
+        });
         return sendJson(res, 201, { run });
       }
 
       if (pathname === '/api/run/reset' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const previousRunId = typeof body?.previousRunId === 'string' ? body.previousRunId : undefined;
-        const run = tutorService.resetAndStartNewRun(previousRunId);
+        const run = tutorService.resetAndStartNewRun(previousRunId, {
+          problemId: typeof body?.problemId === 'string' ? body.problemId : undefined,
+          language: typeof body?.language === 'string' ? body.language : undefined,
+          customProblem: body?.customProblem
+        });
+        return sendJson(res, 200, { run });
+      }
+
+      if (pathname === '/api/run/language' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const runId = typeof body?.runId === 'string' ? body.runId : '';
+        const language = typeof body?.language === 'string' ? body.language : 'concept';
+        const run = tutorService.setRunLanguage({ runId, language });
         return sendJson(res, 200, { run });
       }
 
@@ -79,12 +98,18 @@ export function createAppServer({
         const body = await readJsonBody(req);
         const runId = typeof body?.runId === 'string' ? body.runId : '';
         const message = typeof body?.message === 'string' ? body.message : '';
+        const code = typeof body?.code === 'string' ? body.code : '';
+        const language = typeof body?.language === 'string' ? body.language : undefined;
+        const customProblem = body?.customProblem;
         const intent = body?.intent === 'show_solution' ? 'show_solution' : 'submit';
         const allowFallback = body?.allowFallback === true;
 
         const result = await tutorService.submitTurn({
           runId,
           message,
+          code,
+          language,
+          customProblem,
           intent,
           allowFallback
         });

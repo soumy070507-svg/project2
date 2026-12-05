@@ -13,30 +13,30 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <a class="skip-link" href="#answer-input">Skip to answer composer</a>
+    <a class="skip-link" href="#answer-input">Skip to workspace composer</a>
 
     <header class="app-header">
       <div class="header-inner">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
               <path
                 d="M4 6.5A2.5 2.5 0 0 1 6.5 4H11v16H6.5A2.5 2.5 0 0 1 4 17.5v-11Zm9-2.5h4.5A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5H13V4Z"
                 stroke="currentColor"
-                stroke-width="1.8"
+                stroke-width="1.9"
                 stroke-linejoin="round"
               />
               <path
                 d="M15.5 9.5h2M15.5 13h2M6.5 9.5h2M6.5 13h2"
                 stroke="currentColor"
-                stroke-width="1.8"
+                stroke-width="1.9"
                 stroke-linecap="round"
               />
             </svg>
           </div>
           <div>
             <h1 class="brand-title">The AI Learning Companion</h1>
-            <p class="brand-subtitle">Teach, Don’t Tell &middot; Binary Search Tutor</p>
+            <p class="brand-subtitle">Teach, Don’t Tell &middot; Socratic Coding &amp; Algorithm Tutor</p>
           </div>
         </div>
 
@@ -59,6 +59,19 @@
         </div>
       </div>
 
+      <!-- Problem & Language Studio Bar -->
+      <div class="studio-bar">
+        <div class="studio-group">
+          <span class="studio-label">Challenge</span>
+          <div id="problem-pills" class="pill-strip" role="group" aria-label="Choose coding challenge"></div>
+        </div>
+
+        <div class="studio-group">
+          <span class="studio-label">Language</span>
+          <div id="language-pills" class="pill-strip" role="group" aria-label="Choose programming language"></div>
+        </div>
+      </div>
+
       <nav class="learning-path" aria-label="Learning flow stages">
         <ol class="path-steps" id="learning-path-steps">
           <li class="path-step is-active" data-stage="read" aria-current="step">
@@ -67,7 +80,7 @@
           </li>
           <li class="path-step" data-stage="think">
             <span class="step-num" aria-hidden="true">2</span>
-            <span>Think it through</span>
+            <span>Think &amp; code</span>
           </li>
           <li class="path-step" data-stage="hint">
             <span class="step-num" aria-hidden="true">3</span>
@@ -82,36 +95,56 @@
     </header>
 
     <main class="workspace-grid">
-      <!-- Left / Top Sticky Panel: Practice Problem & Concept Card -->
-      <aside class="reference-column" aria-label="Binary Search concept and practice problem">
+      <!-- Left / Top Sticky Panel: Active Problem & Concept Card -->
+      <aside class="reference-column" aria-label="Active coding challenge and reference notes">
         <section class="card problem-card" aria-labelledby="problem-heading">
           <div class="card-header-row">
             <div>
-              <span class="eyebrow">Active Practice Problem</span>
-              <h2 id="problem-heading" class="card-title">Trace Binary Search</h2>
+              <span id="problem-eyebrow" class="eyebrow">Active Practice Problem</span>
+              <h2 id="problem-heading" class="card-title">Binary Search</h2>
             </div>
-            <div class="target-badge" aria-label="Target element is 31">
-              <span class="target-label">Target</span>
-              <span class="target-value">31</span>
+            <div id="problem-badge" class="target-badge" aria-label="Target element is 31">
+              <span id="problem-badge-label" class="target-label">Target</span>
+              <span id="problem-badge-value" class="target-value">31</span>
             </div>
           </div>
 
-          <p class="problem-lead">
-            Sorted array (zero-based indexing). Tap any element below to place your own
-            <code>L</code>, <code>M</code>, or <code>H</code> scratchpad pin while reasoning—nothing
-            is graded from pins.
-          </p>
+          <p id="problem-lead" class="problem-lead"></p>
 
-          <div class="array-board" role="group" aria-label="Sorted array elements and zero-based indices">
+          <!-- Interactive Binary Search Array Board (shown for Binary Search) -->
+          <div id="array-board" class="array-board" role="group" aria-label="Sorted array elements and zero-based indices">
             <div id="array-cells" class="array-cells"></div>
             <div class="scratchpad-bar">
-              <span class="scratchpad-hint">Personal trace pins (optional)</span>
+              <span class="scratchpad-hint">Tap cells to toggle personal L / M / H pins</span>
               <button type="button" id="clear-pins-btn" class="text-btn" hidden>Clear pins</button>
             </div>
           </div>
 
+          <!-- Examples Block (shown for other built-in coding problems) -->
+          <div id="examples-board" class="examples-board" hidden></div>
+
+          <!-- Custom Question Editor (shown when Custom Coding Problem is selected) -->
+          <div id="custom-problem-panel" class="custom-problem-panel" hidden>
+            <label for="custom-title-input" class="custom-field-label">Problem Title</label>
+            <input
+              id="custom-title-input"
+              type="text"
+              class="custom-input"
+              maxlength="120"
+              placeholder="e.g., Find First and Last Position in Sorted Array"
+            />
+            <label for="custom-prompt-input" class="custom-field-label">Problem Statement / Question</label>
+            <textarea
+              id="custom-prompt-input"
+              class="custom-textarea"
+              rows="4"
+              maxlength="2000"
+              placeholder="Paste or describe any coding question, inputs, and expected output..."
+            ></textarea>
+          </div>
+
           <div class="task-checklist">
-            <h3 class="sub-heading">Your explanation should include:</h3>
+            <h3 class="sub-heading">What to include:</h3>
             <ol id="task-items-list" class="numbered-list"></ol>
           </div>
         </section>
@@ -120,7 +153,7 @@
           <summary class="concept-summary">
             <div>
               <span class="eyebrow">Concept Card</span>
-              <span class="summary-title">Binary Search Reference Notes</span>
+              <span class="summary-title">Algorithm &amp; Complexity Notes</span>
             </div>
             <span class="chevron" aria-hidden="true"></span>
           </summary>
@@ -145,7 +178,7 @@
         </details>
       </aside>
 
-      <!-- Right / Main Column: Tutoring Session & Composer -->
+      <!-- Right / Main Column: Tutoring Session & Code/Response Workspace -->
       <section class="tutor-column" aria-label="Interactive tutoring session">
         <div class="card session-card">
           <div class="session-toolbar">
@@ -159,6 +192,7 @@
             </div>
 
             <div class="meter-group">
+              <span id="active-lang-badge" class="meta-badge meta-badge-blue">Mode: Concept Trace</span>
               <span id="hint-counter-badge" class="meta-badge">Hints: 0 of 2</span>
               <span id="clarify-status-badge" class="meta-badge">Clarification: Ready</span>
             </div>
@@ -171,9 +205,7 @@
             aria-live="polite"
             aria-relevant="additions"
             aria-label="Tutoring conversation"
-          >
-            <!-- Initial welcome card rendered by app.js -->
-          </div>
+          ></div>
 
           <!-- End-of-run Understanding Summary -->
           <section
@@ -199,10 +231,35 @@
             </div>
           </div>
 
-          <!-- Response Composer -->
+          <!-- Response & Code Composer -->
           <form id="answer-form" class="composer" novalidate>
+            <!-- Code Editor Block (shown when Python / Java / Go / Rust / JS is selected) -->
+            <div id="code-editor-panel" class="code-editor-panel" hidden>
+              <div class="code-editor-header">
+                <div class="code-lang-tag">
+                  <span class="code-dot" aria-hidden="true"></span>
+                  <span id="code-editor-lang-label">Python Editor</span>
+                </div>
+                <button type="button" id="reset-code-btn" class="text-btn">
+                  Reset starter code
+                </button>
+              </div>
+              <label for="code-input" class="sr-only">Write your code solution</label>
+              <textarea
+                id="code-input"
+                class="code-textarea"
+                rows="9"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+                maxlength="6000"
+                placeholder="Write your code here..."
+              ></textarea>
+            </div>
+
             <div class="composer-header">
-              <label for="answer-input" class="composer-label">
+              <label id="answer-input-label" for="answer-input" class="composer-label">
                 Explain your Binary Search trace
               </label>
               <button
@@ -218,9 +275,9 @@
             <textarea
               id="answer-input"
               name="answer"
-              rows="4"
+              rows="3"
               maxlength="4000"
-              placeholder="Partial work is welcome. Example: start with low = 0, high = 8, then show each mid, array[mid], boundary update, final index, and inspected count..."
+              placeholder="Partial work is welcome. Explain your steps or ask about a specific part..."
             ></textarea>
 
             <div class="composer-footer">

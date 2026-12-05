@@ -25,10 +25,10 @@ export class EphemeralRunStore {
     }
   }
 
-  createRun() {
+  createRun(options = {}) {
     this.cleanupExpired();
     const runId = crypto.randomUUID();
-    const state = createInitialRunState(runId);
+    const state = createInitialRunState(runId, options);
     this.runs.set(runId, state);
     return state;
   }

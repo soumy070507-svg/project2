@@ -1,6 +1,6 @@
 # The AI Learning Companion — Teach, Don’t Tell
 
-An AI-powered Binary Search tutor designed to help learners actively reason through a problem rather than receiving immediate answers. The application keeps the supplied Binary Search Concept Card and practice exercise (`[3, 8, 12, 17, 23, 31, 38, 42, 56]`, target `31`) visible throughout each run while enforcing a strict 3-turn, 2-hint, 1-clarification Socratic state machine in server-side application code.
+An AI-powered Socratic coding and algorithm tutor designed to help learners actively reason through problems rather than receiving immediate answers. It preserves the exact Binary Search Concept Card and practice exercise (`[3, 8, 12, 17, 23, 31, 38, 42, 56]`, target `31`) as the default challenge, while also letting learners switch between curated coding challenges, enter **any custom coding question**, and write solutions in **Python, Java, Go (Golang), Rust, JavaScript, or Concept Trace**—all governed by the strict 3-turn, 2-hint, 1-clarification Socratic state machine in server-side application code.
 
 ---
 

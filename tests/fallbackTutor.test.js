@@ -49,3 +49,19 @@ test('Fallback handles off-topic, prompt injection, and Turn 3 solution', () => 
   assert.equal(turn3Fail.action, 'solution');
   assert.match(turn3Fail.message, /index 5/i);
 });
+
+test('Fallback evaluates Two Sum Python/Rust and Show Solution returns selected language code', () => {
+  const pyRun = createInitialRunState('fb-py', { problemId: 'two-sum', language: 'python' });
+  const pyCorrect = runFallbackTutor(
+    pyRun,
+    'def two_sum(nums, target):\n  seen = {}\n  for i, n in enumerate(nums):\n    if target - n in seen: return [seen[target-n], i]\n    seen[n] = i'
+  );
+  assert.equal(pyCorrect.classification, 'correct');
+  assert.equal(pyCorrect.action, 'summary');
+
+  const rustRun = createInitialRunState('fb-rust', { problemId: 'valid-parentheses', language: 'rust' });
+  const rustSolution = runFallbackTutor(rustRun, '', 'show_solution');
+  assert.equal(rustSolution.action, 'solution');
+  assert.match(rustSolution.message, /```rust/);
+  assert.match(rustSolution.message, /pub fn is_valid/);
+});

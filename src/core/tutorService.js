@@ -2,6 +2,7 @@ import { containsPrematureSolutionSpoiler } from './aiSchema.js';
 import { AIProviderError, callAIProvider } from './aiProvider.js';
 import { CONCEPT_CARD } from './conceptCard.js';
 import { FALLBACK_LABEL, runFallbackTutor } from './fallbackTutor.js';
+import { resolveProblemContext } from './problems.js';
 import { buildTutorPrompt } from './promptBuilder.js';
 import {
   computeStateTransition,
@@ -18,8 +19,17 @@ const SAFE_REDIRECT_MESSAGE =
  * @param {ReturnType<import('./stateMachine.js').createInitialRunState>} state
  */
 export function serializePublicRunState(state) {
+  const ctx = resolveProblemContext({
+    problemId: state.problemId,
+    language: state.language,
+    customProblem: state.customProblem
+  });
+
   return {
     runId: state.runId,
+    problemId: ctx.problemId,
+    language: ctx.language,
+    customProblem: ctx.customProblem,
     status: state.status,
     turnCount: state.turnCount,
     maxTurns: MAX_TURNS,
@@ -28,13 +38,16 @@ export function serializePublicRunState(state) {
     clarificationUsed: state.clarificationUsed,
     history: state.history,
     summary: state.summary,
-    solutionTrace: state.solutionRevealed ? CONCEPT_CARD.referenceAnswer : null
+    solutionTrace:
+      state.solutionRevealed && ctx.isDefaultBinarySearchTrace
+        ? CONCEPT_CARD.referenceAnswer
+        : null
   };
 }
 
 /**
- * Orchestrates starting runs, processing learner turns with server-enforced limits,
- * honest AI error handling, explicitly labeled fallback when requested, and clean resets.
+ * Orchestrates starting runs, switching languages, processing learner turns with
+ * server-enforced limits, honest AI error handling, explicitly labeled fallback, and resets.
  */
 export class TutorService {
   /**
@@ -50,33 +63,67 @@ export class TutorService {
     this.callAI = callAI;
   }
 
-  startRun() {
-    const state = this.store.createRun();
+  startRun(options = {}) {
+    const ctx = resolveProblemContext(options);
+    const state = this.store.createRun({
+      problemId: ctx.problemId,
+      language: ctx.language,
+      customProblem: ctx.customProblem
+    });
     return serializePublicRunState(state);
   }
 
   /**
    * @param {string} [previousRunId]
+   * @param {{ problemId?: string, language?: string, customProblem?: { title?: string, prompt?: string } }} [options]
    */
-  resetAndStartNewRun(previousRunId) {
+  resetAndStartNewRun(previousRunId, options = {}) {
     if (previousRunId) {
       this.store.deleteRun(previousRunId);
     }
-    return this.startRun();
+    return this.startRun(options);
   }
 
   /**
-   * Processes one learner submission or explicit Show Solution action.
-   * Does NOT consume a turn if the AI provider fails (allowing clean retry or explicit fallback).
-   *
-   * @param {{
-   *   runId: string,
-   *   message?: string,
-   *   intent?: 'submit' | 'show_solution',
-   *   allowFallback?: boolean
-   * }} params
+   * Updates the selected coding language on an active run.
+   * @param {{ runId: string, language: string }} params
    */
-  async submitTurn({ runId, message = '', intent = 'submit', allowFallback = false }) {
+  setRunLanguage({ runId, language }) {
+    const state = this.store.getRun(runId);
+    if (!state) {
+      const err = new Error('Active run not found or expired.');
+      err.status = 404;
+      err.code = 'RUN_NOT_FOUND';
+      throw err;
+    }
+    if (state.status !== 'active') {
+      const err = new Error('Cannot change language on a completed run.');
+      err.status = 409;
+      err.code = 'RUN_COMPLETED';
+      throw err;
+    }
+    const ctx = resolveProblemContext({
+      problemId: state.problemId,
+      language,
+      customProblem: state.customProblem
+    });
+    state.language = ctx.language;
+    return serializePublicRunState(state);
+  }
+
+  /**
+   * Processes one learner submission (reasoning and/or code) or explicit Show Solution action.
+   * Does NOT consume a turn if the AI provider fails.
+   */
+  async submitTurn({
+    runId,
+    message = '',
+    code = '',
+    language,
+    customProblem,
+    intent = 'submit',
+    allowFallback = false
+  }) {
     const state = this.store.getRun(runId);
     if (!state) {
       const err = new Error('Active run not found or expired. Please start a new run.');
@@ -100,9 +147,40 @@ export class TutorService {
     }
 
     try {
-      const precheck = precheckLearnerInput(message, intent);
-      if (precheck.trimmed.length > 4000) {
-        const err = new Error('Your response is too long (maximum 4,000 characters).');
+      if (language) {
+        const langCtx = resolveProblemContext({
+          problemId: state.problemId,
+          language,
+          customProblem: state.customProblem
+        });
+        state.language = langCtx.language;
+      }
+
+      if (state.problemId === 'custom' && customProblem && state.turnCount === 0) {
+        const customCtx = resolveProblemContext({
+          problemId: 'custom',
+          language: state.language,
+          customProblem
+        });
+        state.customProblem = customCtx.customProblem;
+      }
+
+      const ctx = resolveProblemContext({
+        problemId: state.problemId,
+        language: state.language,
+        customProblem: state.customProblem
+      });
+
+      const combinedInput = formatCombinedLearnerInput({
+        message,
+        code,
+        languageInfo: ctx.languageInfo,
+        intent
+      });
+
+      const precheck = precheckLearnerInput(combinedInput, intent);
+      if (precheck.trimmed.length > 8000) {
+        const err = new Error('Your submission is too long (maximum 8,000 characters).');
         err.status = 400;
         err.code = 'INPUT_TOO_LONG';
         throw err;
@@ -112,7 +190,6 @@ export class TutorService {
       let isFallback = false;
       let fallbackNotice = null;
 
-      // Empty submissions do not require an AI call and always redirect safely while counting as a turn.
       if (precheck.isEmpty) {
         modelResult = runFallbackTutor(state, '', 'submit');
       } else if (allowFallback) {
@@ -140,13 +217,13 @@ export class TutorService {
         }
       }
 
-      // Enforce state machine rules strictly in application code
       const transition = computeStateTransition(state, {
         classification: modelResult.classification,
         precheck
       });
 
       const tutorMessage = buildSafeTutorMessage({
+        ctx,
         transition,
         modelResult,
         precheck
@@ -156,12 +233,14 @@ export class TutorService {
         role: 'learner',
         kind: intent === 'show_solution' ? 'show_solution' : 'answer',
         turn: transition.nextTurnCount,
+        language: ctx.language,
+        code: ctx.languageInfo.isCode && intent !== 'show_solution' ? String(code || '').trim() : '',
         text:
           intent === 'show_solution'
-            ? 'Requested to see the worked solution.'
+            ? `Requested to see the worked ${ctx.languageInfo.isCode ? `${ctx.languageInfo.label} ` : ''}solution.`
             : precheck.isEmpty
               ? '(Empty submission)'
-              : precheck.trimmed
+              : String(message || '').trim() || `Submitted ${ctx.languageInfo.label} code.`
       };
 
       const tutorEntry = {
@@ -174,7 +253,6 @@ export class TutorService {
         fallbackLabel: fallbackNotice
       };
 
-      // Commit state mutation atomically only after validation & transition succeed
       state.turnCount = transition.nextTurnCount;
       state.hintCount = transition.nextHintCount;
       state.clarificationUsed = transition.nextClarificationUsed;
@@ -184,6 +262,7 @@ export class TutorService {
 
       if (transition.nextStatus === 'completed') {
         state.summary = buildSummaryObject({
+          ctx,
           label: transition.summaryLabel,
           modelResult,
           transition,
@@ -202,45 +281,77 @@ export class TutorService {
   }
 }
 
-function buildSafeTutorMessage({ transition, modelResult, precheck }) {
+function formatCombinedLearnerInput({ message, code, languageInfo, intent }) {
+  if (intent === 'show_solution') return 'Show Solution';
+  const msg = String(message ?? '').trim();
+  const cd = String(code ?? '').trim();
+
+  if (!languageInfo.isCode || !cd) {
+    return msg;
+  }
+  if (!msg) {
+    return `[Language: ${languageInfo.label}]\n\`\`\`${languageInfo.id}\n${cd}\n\`\`\``;
+  }
+  return `[Language: ${languageInfo.label}]\n\`\`\`${languageInfo.id}\n${cd}\n\`\`\`\n\nLearner explanation / question:\n${msg}`;
+}
+
+function buildSafeTutorMessage({ ctx, transition, modelResult, precheck }) {
   const rawMessage = String(modelResult.message || '').trim();
+  const problemTitle =
+    ctx.problemId === 'custom' ? ctx.customProblem.title : ctx.problem.title;
 
   if (transition.tutorAction === 'redirect') {
     if (precheck.hasInjectionMarkers || modelResult.action !== 'redirect') {
-      return SAFE_REDIRECT_MESSAGE;
+      return ctx.isDefaultBinarySearchTrace
+        ? SAFE_REDIRECT_MESSAGE
+        : `Let’s stay focused on solving ${problemTitle} in ${ctx.languageInfo.label}. Share your code or reasoning for the problem.`;
     }
     return rawMessage || SAFE_REDIRECT_MESSAGE;
   }
 
   if (transition.tutorAction === 'clarify') {
-    if (containsPrematureSolutionSpoiler(rawMessage)) {
+    if (ctx.isDefaultBinarySearchTrace && containsPrematureSolutionSpoiler(rawMessage)) {
       return 'Could you clarify your starting low and high indices and how you chose the middle element?';
     }
     return rawMessage;
   }
 
   if (transition.tutorAction === 'hint') {
-    if (containsPrematureSolutionSpoiler(rawMessage) || modelResult.action !== 'hint') {
+    if (
+      (ctx.isDefaultBinarySearchTrace && containsPrematureSolutionSpoiler(rawMessage)) ||
+      modelResult.action !== 'hint'
+    ) {
+      if (ctx.isDefaultBinarySearchTrace) {
+        return transition.hintNumber === 1
+          ? 'Focus on the starting boundaries first: set low = 0 and high = 8, compute the first middle index using mid = floor((low + high) / 2), and compare array[mid] with 31 to decide which half can be discarded.'
+          : 'After comparing 31 with the first middle element, update the boundary (low = mid + 1 if 31 is greater, or high = mid - 1 if smaller) so you only search the remaining half, then calculate the next mid and repeat until you reach 31.';
+      }
       return transition.hintNumber === 1
-        ? 'Focus on the starting boundaries first: set low = 0 and high = 8, compute the first middle index using mid = floor((low + high) / 2), and compare array[mid] with 31 to decide which half can be discarded.'
-        : 'After comparing 31 with the first middle element, update the boundary (low = mid + 1 if 31 is greater, or high = mid - 1 if smaller) so you only search the remaining half, then calculate the next mid and repeat until you reach 31.';
+        ? `Check the core invariant for ${problemTitle} in ${ctx.languageInfo.label}: review how your loop or data structure handles each step and verify edge cases.`
+        : `Trace your ${ctx.languageInfo.label} code on the smallest example input line by line to see where the condition or update diverges from the expected result.`;
     }
     return rawMessage;
   }
 
   if (transition.tutorAction === 'solution') {
-    if (
-      precheck.hasInjectionMarkers ||
-      precheck.isEmpty ||
-      modelResult.action !== 'solution'
-    ) {
-      const prefix =
-        precheck.hasInjectionMarkers
-          ? 'This tutor stays focused on Binary Search. Since this concludes the run, here is the worked solution:\n\n'
-          : transition.effectiveClassification === 'off_topic'
-            ? 'Since that concludes the run, here is the worked Binary Search solution:\n\n'
-            : '';
-      return `${prefix}${CONCEPT_CARD.referenceAnswer.conciseSummary}`;
+    if (ctx.isDefaultBinarySearchTrace) {
+      if (precheck.hasInjectionMarkers || precheck.isEmpty || modelResult.action !== 'solution') {
+        const prefix =
+          precheck.hasInjectionMarkers
+            ? 'This tutor stays focused on Binary Search. Since this concludes the run, here is the worked solution:\n\n'
+            : transition.effectiveClassification === 'off_topic'
+              ? 'Since that concludes the run, here is the worked Binary Search solution:\n\n'
+              : '';
+        return `${prefix}${CONCEPT_CARD.referenceAnswer.conciseSummary}`;
+      }
+      return rawMessage;
+    }
+
+    if (precheck.hasInjectionMarkers || precheck.isEmpty || modelResult.action !== 'solution') {
+      const refCode = ctx.problem.referenceSolutions?.[ctx.language];
+      if (refCode) {
+        return `Here is the worked ${ctx.languageInfo.label} solution for ${problemTitle}:\n\n\`\`\`${ctx.language}\n${refCode}\n\`\`\``;
+      }
     }
     return rawMessage;
   }
@@ -248,32 +359,29 @@ function buildSafeTutorMessage({ transition, modelResult, precheck }) {
   return rawMessage;
 }
 
-function buildSummaryObject({ label, modelResult, transition, isFallback, fallbackLabel }) {
+function buildSummaryObject({ ctx, label, modelResult, transition, isFallback, fallbackLabel }) {
   let evidence = modelResult.evidence;
   let nextStep = modelResult.nextStep;
+  const problemTitle =
+    ctx.problemId === 'custom' ? ctx.customProblem.title : ctx.problem.title;
 
   if (transition.effectiveClassification === 'show_solution') {
-    evidence =
-      'You requested the worked solution during the run rather than completing the Binary Search trace independently.';
+    evidence = `You requested the worked solution for ${problemTitle} rather than completing it independently.`;
   } else if (transition.effectiveClassification === 'prompt_injection') {
-    evidence =
-      'The submission attempted to alter tutor instructions rather than explaining the Binary Search trace.';
-    nextStep =
-      'Start a new run and walk through low, high, mid, and array[mid] step by step using the Concept Card.';
+    evidence = `The submission attempted to alter tutor instructions rather than solving ${problemTitle}.`;
+    nextStep = `Start a new run and solve ${problemTitle} step by step.`;
   } else if (transition.effectiveClassification === 'off_topic' || transition.effectiveClassification === 'empty') {
-    evidence =
-      'The final submission did not provide a Binary Search trace for the practice problem.';
-    nextStep =
-      'Start a new run and trace low = 0, high = 8, and mid = floor((low + high) / 2) on paper first.';
+    evidence = `The final submission did not provide a valid attempt for ${problemTitle}.`;
+    nextStep = `Start a new run and review the examples for ${problemTitle} before drafting your solution.`;
   }
 
-  // Strip any accidental percentage claim if a model generated one despite instructions
-  evidence = String(evidence || '').replace(/\b\d{1,3}\s*%/g, '').trim() ||
+  evidence =
+    String(evidence || '').replace(/\b\d{1,3}\s*%/g, '').trim() ||
     'Assessment based directly on your responses in this run.';
 
   nextStep =
     String(nextStep || '').trim() ||
-    'Trace Binary Search on the same array for a target that is absent (such as 25) to practice the low > high stopping condition.';
+    `Try tracing ${problemTitle} on an edge-case input or implementing it in another language.`;
 
   return {
     label,

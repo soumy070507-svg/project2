@@ -383,3 +383,64 @@ test('callAIProvider handles missing key, malformed output, 429 rate limit, and 
   assert.doesNotMatch(capturedUrl, /fake-key/);
   assert.equal(capturedHeaders['x-goog-api-key'], 'fake-key');
 });
+
+test('Supports switching challenges, custom questions, and Python/Java/Go/Rust code submissions', async () => {
+  let capturedPrompt = '';
+  await withTestServer(
+    {
+      callAI: async (_config, prompt) => {
+        capturedPrompt = `${prompt.systemInstruction}\n${prompt.userPrompt}`;
+        return {
+          classification: 'partial',
+          action: 'hint',
+          evaluation: 'partial',
+          message: 'Check your Go map lookup before inserting the current index.',
+          evidence: 'Started map structure in Go.',
+          misconception: 'Missing complement lookup.',
+          nextStep: 'Check seen[target - num].'
+        };
+      }
+    },
+    async (baseUrl) => {
+      const start = await jsonPost(`${baseUrl}/api/run/start`, {
+        problemId: 'two-sum',
+        language: 'python'
+      });
+      assert.equal(start.status, 201);
+      assert.equal(start.data.run.problemId, 'two-sum');
+      assert.equal(start.data.run.language, 'python');
+
+      const switched = await jsonPost(`${baseUrl}/api/run/language`, {
+        runId: start.data.run.runId,
+        language: 'go'
+      });
+      assert.equal(switched.status, 200);
+      assert.equal(switched.data.run.language, 'go');
+
+      const turn = await jsonPost(`${baseUrl}/api/run/turn`, {
+        runId: start.data.run.runId,
+        language: 'go',
+        code: 'func twoSum(nums []int, target int) []int { seen := map[int]int{}; return nil }',
+        message: 'Is my map setup right?'
+      });
+      assert.equal(turn.status, 200);
+      assert.equal(turn.data.run.turnCount, 1);
+      assert.equal(turn.data.run.hintCount, 1);
+      assert.match(capturedPrompt, /SELECTED LANGUAGE: Go \(Golang\)/);
+      assert.match(capturedPrompt, /\[Language: Go \(Golang\)\]/);
+
+      // Custom coding question in Rust
+      const customStart = await jsonPost(`${baseUrl}/api/run/start`, {
+        problemId: 'custom',
+        language: 'rust',
+        customProblem: {
+          title: 'Invert Binary Tree',
+          prompt: 'Swap left and right subtrees recursively in Rust.'
+        }
+      });
+      assert.equal(customStart.status, 201);
+      assert.equal(customStart.data.run.problemId, 'custom');
+      assert.equal(customStart.data.run.customProblem.title, 'Invert Binary Tree');
+    }
+  );
+});

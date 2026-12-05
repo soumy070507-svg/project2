@@ -28,10 +28,14 @@ const PLAIN_SHOW_SOLUTION_PATTERNS = [
 /**
  * Creates a fresh run state.
  * @param {string} runId
+ * @param {{ problemId?: string, language?: string, customProblem?: { title?: string, prompt?: string } | null }} [options]
  */
-export function createInitialRunState(runId) {
+export function createInitialRunState(runId, options = {}) {
   return {
     runId,
+    problemId: options.problemId || 'binary-search-trace',
+    language: options.language || 'concept',
+    customProblem: options.customProblem || null,
     status: 'active',
     turnCount: 0,
     hintCount: 0,

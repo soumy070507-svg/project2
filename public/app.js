@@ -1,14 +1,18 @@
 import { TactileFeedback } from '/sound.js';
 
 const feedback = new TactileFeedback();
-
 const PIN_CYCLE = ['', 'L', 'M', 'H'];
 
 const state = {
   run: null,
-  conceptCard: null,
+  catalog: null,
+  selectedProblemId: 'binary-search-trace',
+  selectedLanguage: 'concept',
+  codeDrafts: {}, // keyed by `${problemId}:${language}`
+  customTitle: '',
+  customPrompt: '',
   loading: false,
-  pendingSubmission: null, // { message, intent } retained for safe retry without consuming turns
+  pendingSubmission: null,
   pins: new Array(9).fill(''),
   toastTimer: null
 };
@@ -19,9 +23,22 @@ const els = {
   soundToggleBtn: document.getElementById('sound-toggle-btn'),
   soundIcon: document.getElementById('sound-icon'),
   soundLabel: document.getElementById('sound-label'),
+  problemPills: document.getElementById('problem-pills'),
+  languagePills: document.getElementById('language-pills'),
   learningPathSteps: document.getElementById('learning-path-steps'),
+  problemEyebrow: document.getElementById('problem-eyebrow'),
+  problemHeading: document.getElementById('problem-heading'),
+  problemBadge: document.getElementById('problem-badge'),
+  problemBadgeLabel: document.getElementById('problem-badge-label'),
+  problemBadgeValue: document.getElementById('problem-badge-value'),
+  problemLead: document.getElementById('problem-lead'),
+  arrayBoard: document.getElementById('array-board'),
   arrayCells: document.getElementById('array-cells'),
   clearPinsBtn: document.getElementById('clear-pins-btn'),
+  examplesBoard: document.getElementById('examples-board'),
+  customProblemPanel: document.getElementById('custom-problem-panel'),
+  customTitleInput: document.getElementById('custom-title-input'),
+  customPromptInput: document.getElementById('custom-prompt-input'),
   taskItemsList: document.getElementById('task-items-list'),
   conceptDetails: document.getElementById('concept-details'),
   conceptObjective: document.getElementById('concept-objective'),
@@ -30,6 +47,7 @@ const els = {
   conceptPoints: document.getElementById('concept-points'),
   turnCounterText: document.getElementById('turn-counter-text'),
   turnPips: document.getElementById('turn-pips'),
+  activeLangBadge: document.getElementById('active-lang-badge'),
   hintCounterBadge: document.getElementById('hint-counter-badge'),
   clarifyStatusBadge: document.getElementById('clarify-status-badge'),
   conversationLog: document.getElementById('conversation-log'),
@@ -40,6 +58,11 @@ const els = {
   retryAiBtn: document.getElementById('retry-ai-btn'),
   useFallbackBtn: document.getElementById('use-fallback-btn'),
   answerForm: document.getElementById('answer-form'),
+  codeEditorPanel: document.getElementById('code-editor-panel'),
+  codeEditorLangLabel: document.getElementById('code-editor-lang-label'),
+  resetCodeBtn: document.getElementById('reset-code-btn'),
+  codeInput: document.getElementById('code-input'),
+  answerInputLabel: document.getElementById('answer-input-label'),
   answerInput: document.getElementById('answer-input'),
   insertTemplateBtn: document.getElementById('insert-template-btn'),
   showSolutionBtn: document.getElementById('show-solution-btn'),
@@ -54,7 +77,6 @@ async function init() {
   bindEvents();
   renderSoundToggle();
 
-  // Collapse reference notes by default on narrow phones so the array and composer fit together
   if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) {
     els.conceptDetails.open = false;
   }
@@ -68,11 +90,16 @@ async function init() {
     const health = await healthRes.json();
     const startData = await startRes.json();
 
-    state.conceptCard = health.conceptCard;
+    state.catalog = health.catalog;
     state.run = startData.run;
+    state.selectedProblemId = startData.run.problemId || 'binary-search-trace';
+    state.selectedLanguage = startData.run.language || 'concept';
 
     renderAIStatus(health);
-    renderConceptCard(health.conceptCard);
+    renderProblemPills();
+    renderLanguagePills();
+    renderActiveProblemPanel();
+    syncEditorForSelection();
     renderRun();
   } catch {
     showErrorBanner({
@@ -96,6 +123,42 @@ function bindEvents() {
     feedback.notify('pin');
   });
 
+  els.customTitleInput.addEventListener('input', () => {
+    state.customTitle = els.customTitleInput.value;
+  });
+
+  els.customPromptInput.addEventListener('input', () => {
+    state.customPrompt = els.customPromptInput.value;
+  });
+
+  // Tab indentation inside code editor
+  els.codeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const start = els.codeInput.selectionStart;
+      const end = els.codeInput.selectionEnd;
+      const val = els.codeInput.value;
+      els.codeInput.value = `${val.slice(0, start)}    ${val.slice(end)}`;
+      els.codeInput.selectionStart = els.codeInput.selectionEnd = start + 4;
+      saveCurrentCodeDraft();
+    } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      handleFormSubmit();
+    }
+  });
+
+  els.codeInput.addEventListener('input', saveCurrentCodeDraft);
+
+  els.resetCodeBtn.addEventListener('click', () => {
+    const problem = getActiveProblem();
+    const starter = problem?.starterCode?.[state.selectedLanguage] || '';
+    const key = `${state.selectedProblemId}:${state.selectedLanguage}`;
+    state.codeDrafts[key] = starter;
+    els.codeInput.value = starter;
+    feedback.notify('pin');
+    showToast('Starter code restored');
+  });
+
   els.insertTemplateBtn.addEventListener('click', () => {
     if (els.answerInput.disabled) return;
     const starter =
@@ -112,18 +175,23 @@ function bindEvents() {
 
   els.answerForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    submitTurn({ message: els.answerInput.value, intent: 'submit', allowFallback: false });
+    handleFormSubmit();
   });
 
   els.answerInput.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
-      submitTurn({ message: els.answerInput.value, intent: 'submit', allowFallback: false });
+      handleFormSubmit();
     }
   });
 
   els.showSolutionBtn.addEventListener('click', () => {
-    submitTurn({ message: 'Show Solution', intent: 'show_solution', allowFallback: false });
+    submitTurn({
+      message: 'Show Solution',
+      code: '',
+      intent: 'show_solution',
+      allowFallback: false
+    });
   });
 
   els.retryAiBtn.addEventListener('click', () => {
@@ -135,6 +203,37 @@ function bindEvents() {
     if (!state.pendingSubmission || state.loading) return;
     submitTurn({ ...state.pendingSubmission, allowFallback: true });
   });
+}
+
+function handleFormSubmit() {
+  const langInfo = getActiveLanguage();
+  submitTurn({
+    message: els.answerInput.value,
+    code: langInfo?.isCode ? els.codeInput.value : '',
+    intent: 'submit',
+    allowFallback: false
+  });
+}
+
+function getActiveProblem() {
+  return (
+    state.catalog?.problems?.find((p) => p.id === state.selectedProblemId) ||
+    state.catalog?.problems?.[0] ||
+    null
+  );
+}
+
+function getActiveLanguage() {
+  return (
+    state.catalog?.languages?.find((l) => l.id === state.selectedLanguage) ||
+    state.catalog?.languages?.[0] ||
+    { id: 'concept', label: 'Concept Trace', shortLabel: 'Trace', isCode: false }
+  );
+}
+
+function saveCurrentCodeDraft() {
+  const key = `${state.selectedProblemId}:${state.selectedLanguage}`;
+  state.codeDrafts[key] = els.codeInput.value;
 }
 
 function renderSoundToggle() {
@@ -153,42 +252,195 @@ function renderAIStatus(health) {
     els.aiStatusText.textContent = `AI Tutor Ready (${health.provider})`;
   } else {
     els.aiStatusPill.classList.add('is-unconfigured');
-    els.aiStatusText.textContent = 'AI Provider Not Configured';
+    els.aiStatusText.textContent = 'AI Setup Optional · Fallback Ready';
   }
 }
 
-function renderConceptCard(card) {
-  if (!card) return;
-  els.conceptObjective.textContent = card.learningObjective;
-  els.conceptOverview.textContent = card.overview;
+function renderProblemPills() {
+  if (!state.catalog) return;
+  els.problemPills.innerHTML = '';
+
+  for (const problem of state.catalog.problems) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'choice-pill';
+    if (problem.id === state.selectedProblemId) btn.classList.add('is-selected');
+    btn.textContent = problem.id === 'custom' ? '+ Custom Question' : problem.title;
+    btn.setAttribute('aria-pressed', String(problem.id === state.selectedProblemId));
+    btn.addEventListener('click', () => switchProblem(problem.id));
+    els.problemPills.appendChild(btn);
+  }
+}
+
+function renderLanguagePills() {
+  if (!state.catalog) return;
+  els.languagePills.innerHTML = '';
+
+  for (const lang of state.catalog.languages) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'choice-pill';
+    if (lang.id === state.selectedLanguage) btn.classList.add('is-selected');
+    btn.textContent = lang.shortLabel;
+    btn.title = lang.label;
+    btn.setAttribute('aria-pressed', String(lang.id === state.selectedLanguage));
+    btn.addEventListener('click', () => switchLanguage(lang.id));
+    els.languagePills.appendChild(btn);
+  }
+}
+
+async function switchProblem(problemId) {
+  if (state.loading || problemId === state.selectedProblemId) return;
+  state.selectedProblemId = problemId;
+
+  // If switching away from Binary Search while on Concept Trace, default to Python for coding
+  if (problemId !== 'binary-search-trace' && state.selectedLanguage === 'concept') {
+    state.selectedLanguage = 'python';
+  }
+
+  renderProblemPills();
+  renderLanguagePills();
+  renderActiveProblemPanel();
+  syncEditorForSelection();
+  await handleStartNewRun({ quietToast: true });
+  const prob = getActiveProblem();
+  showToast(`Switched to ${prob?.title || 'new problem'}`);
+}
+
+async function switchLanguage(languageId) {
+  if (state.loading || languageId === state.selectedLanguage) return;
+  saveCurrentCodeDraft();
+  state.selectedLanguage = languageId;
+
+  renderLanguagePills();
+  syncEditorForSelection();
+  feedback.notify('pin');
+
+  if (state.run && state.run.status === 'active') {
+    try {
+      const res = await fetch('/api/run/language', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ runId: state.run.runId, language: languageId })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        state.run = data.run;
+        renderRun();
+      }
+    } catch {
+      // Language will also be synced on next submitTurn
+    }
+  }
+
+  const langInfo = getActiveLanguage();
+  showToast(`Language set to ${langInfo.label}`);
+}
+
+function renderActiveProblemPanel() {
+  const problem = getActiveProblem();
+  if (!problem) return;
+
+  els.problemEyebrow.textContent = problem.category;
+  els.problemHeading.textContent = problem.title;
+
+  if (problem.id === 'binary-search-trace') {
+    els.problemBadgeLabel.textContent = 'Target';
+    els.problemBadgeValue.textContent = String(problem.practiceTarget);
+    els.problemLead.textContent =
+      'Sorted array (zero-based indexing). Tap any element below to place your own L, M, or H scratchpad pin while reasoning.';
+  } else {
+    els.problemBadgeLabel.textContent = 'Level';
+    els.problemBadgeValue.textContent = problem.difficulty;
+    els.problemLead.textContent = problem.overview;
+  }
+
+  els.arrayBoard.hidden = !problem.hasInteractiveArray;
+  if (problem.hasInteractiveArray) {
+    renderArrayCells();
+  }
+
+  els.examplesBoard.hidden = !problem.examples || problem.examples.length === 0;
+  els.examplesBoard.innerHTML = '';
+  for (const ex of problem.examples || []) {
+    const card = document.createElement('div');
+    card.className = 'example-card';
+    card.innerHTML = `
+      <div class="example-line"><strong>Input:</strong> ${escapeHtml(ex.input)}</div>
+      <div class="example-line"><strong>Output:</strong> ${escapeHtml(ex.output)}</div>
+      ${ex.note ? `<div class="example-note">${escapeHtml(ex.note)}</div>` : ''}
+    `;
+    els.examplesBoard.appendChild(card);
+  }
+
+  els.customProblemPanel.hidden = problem.id !== 'custom';
+  if (problem.id === 'custom') {
+    els.customTitleInput.value = state.customTitle;
+    els.customPromptInput.value = state.customPrompt;
+  }
 
   els.taskItemsList.innerHTML = '';
-  for (const item of card.practiceProblem.taskItems) {
+  for (const item of problem.taskItems || []) {
     const li = document.createElement('li');
     li.textContent = item;
     els.taskItemsList.appendChild(li);
   }
 
+  els.conceptObjective.textContent = problem.learningObjective;
+  els.conceptOverview.textContent = problem.overview;
+
   els.conceptSteps.innerHTML = '';
-  for (const step of card.algorithmSteps) {
+  for (const step of problem.algorithmSteps || []) {
     const li = document.createElement('li');
     li.textContent = step;
     els.conceptSteps.appendChild(li);
   }
 
   els.conceptPoints.innerHTML = '';
-  for (const point of card.importantPoints) {
+  for (const point of problem.importantPoints || []) {
     const li = document.createElement('li');
     li.textContent = point;
     els.conceptPoints.appendChild(li);
   }
+}
 
-  renderArrayCells();
+function syncEditorForSelection() {
+  const problem = getActiveProblem();
+  const langInfo = getActiveLanguage();
+  const isCodeMode = Boolean(langInfo.isCode);
+
+  els.codeEditorPanel.hidden = !isCodeMode;
+  els.insertTemplateBtn.hidden = !(
+    state.selectedProblemId === 'binary-search-trace' && !isCodeMode
+  );
+
+  els.activeLangBadge.textContent = `Mode: ${langInfo.label}`;
+
+  if (isCodeMode) {
+    els.codeEditorLangLabel.textContent = `${langInfo.label} Code Editor`;
+    const key = `${state.selectedProblemId}:${state.selectedLanguage}`;
+    if (state.codeDrafts[key] === undefined) {
+      state.codeDrafts[key] = problem?.starterCode?.[state.selectedLanguage] || '';
+    }
+    els.codeInput.value = state.codeDrafts[key];
+    els.answerInputLabel.textContent = 'Notes, approach, or question (optional)';
+    els.answerInput.rows = 2;
+    els.answerInput.placeholder =
+      'Optional: explain your time complexity, logic, or ask where you are stuck...';
+    els.submitBtnText.textContent = 'Submit Code';
+  } else {
+    els.answerInputLabel.textContent = 'Explain your Binary Search trace';
+    els.answerInput.rows = 4;
+    els.answerInput.placeholder =
+      'Partial work is welcome. Explain low, high, each mid & element, updates, final index, and inspected count...';
+    els.submitBtnText.textContent = 'Submit Answer';
+  }
 }
 
 function renderArrayCells() {
-  if (!state.conceptCard) return;
-  const arr = state.conceptCard.practiceProblem.array;
+  const problem = getActiveProblem();
+  const arr = problem?.practiceArray;
+  if (!arr) return;
   els.arrayCells.innerHTML = '';
 
   let hasAnyPin = false;
@@ -295,14 +547,25 @@ function updateLearningPath(run) {
 
 function renderConversation(run) {
   els.conversationLog.innerHTML = '';
+  const problem = getActiveProblem();
+  const langInfo = getActiveLanguage();
 
   const welcome = document.createElement('article');
   welcome.className = 'msg-card msg-welcome';
+  const welcomeTitle =
+    problem?.id === 'custom' && state.customTitle.trim()
+      ? state.customTitle.trim()
+      : problem?.title || 'this challenge';
+
   welcome.innerHTML = `
     <div class="msg-header">
       <span class="msg-badge">Ready to Begin</span>
     </div>
-    <p class="msg-body">Walk through how Binary Search finds <strong>31</strong> in the sorted array shown here. Partial thinking is welcome—you have up to <strong>3 turns</strong>, and I’ll guide you with questions or progressive hints rather than giving away the answer right away.</p>
+    <p class="msg-body">${
+      langInfo.isCode
+        ? `Write your <strong>${escapeHtml(langInfo.label)}</strong> solution for <strong>${escapeHtml(welcomeTitle)}</strong> below (partial code is welcome!). You have up to <strong>3 turns</strong>—I’ll guide you with questions or tailored hints instead of giving away the answer right away.`
+        : `Walk through how Binary Search finds <strong>31</strong> in the sorted array shown here. Partial thinking is welcome—you have up to <strong>3 turns</strong>, and you can also switch to Python, Java, Go, Rust, or JavaScript anytime.`
+    }</p>
   `;
   els.conversationLog.appendChild(welcome);
 
@@ -325,7 +588,7 @@ function renderConversation(run) {
       badgeLabel = `Clarifying Question · Turn ${entry.turn}`;
     } else if (entry.kind === 'redirect') {
       card.classList.add('msg-tutor-redirect');
-      badgeLabel = `Redirect to Exercise · Turn ${entry.turn}`;
+      badgeLabel = `Redirect · Turn ${entry.turn}`;
     } else if (entry.kind === 'solution') {
       card.classList.add('msg-tutor-solution');
       badgeLabel = `Worked Reference Solution · Turn ${entry.turn}`;
@@ -349,17 +612,51 @@ function renderConversation(run) {
       header.appendChild(fb);
     }
 
-    const body = document.createElement('p');
-    body.className = 'msg-body';
-    body.textContent = entry.text;
+    card.appendChild(header);
+    appendFormattedMessageContent(card, entry.text);
 
-    card.append(header, body);
+    if (entry.code) {
+      const pre = document.createElement('pre');
+      pre.className = 'msg-code-block';
+      pre.textContent = entry.code;
+      card.appendChild(pre);
+    }
 
     if (entry.kind === 'solution' && run.solutionTrace) {
       card.appendChild(buildSolutionTable(run.solutionTrace));
     }
 
     els.conversationLog.appendChild(card);
+  }
+}
+
+function appendFormattedMessageContent(container, text) {
+  const str = String(text || '');
+  const regex = /```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = regex.exec(str)) !== null) {
+    const before = str.slice(lastIndex, match.index).trim();
+    if (before) {
+      const p = document.createElement('p');
+      p.className = 'msg-body';
+      p.textContent = before;
+      container.appendChild(p);
+    }
+    const pre = document.createElement('pre');
+    pre.className = 'msg-code-block';
+    pre.textContent = match[1].trimEnd();
+    container.appendChild(pre);
+    lastIndex = regex.lastIndex;
+  }
+
+  const after = str.slice(lastIndex).trim();
+  if (after || lastIndex === 0) {
+    const p = document.createElement('p');
+    p.className = 'msg-body';
+    p.textContent = after || str;
+    container.appendChild(p);
   }
 }
 
@@ -472,7 +769,7 @@ function renderSummary(run) {
   resetBtn.id = 'start-new-run-btn';
   resetBtn.className = 'btn btn-primary';
   resetBtn.textContent = 'Start New Run';
-  resetBtn.addEventListener('click', handleStartNewRun);
+  resetBtn.addEventListener('click', () => handleStartNewRun({ quietToast: false }));
 
   els.summarySection.append(top, grid, resetBtn);
 }
@@ -481,29 +778,41 @@ function updateComposerAvailability(run) {
   const completed = run.status === 'completed';
   els.answerForm.hidden = completed;
   els.answerInput.disabled = completed || state.loading;
+  els.codeInput.disabled = completed || state.loading;
+  els.resetCodeBtn.disabled = completed || state.loading;
   els.submitAnswerBtn.disabled = completed || state.loading;
   els.showSolutionBtn.disabled = completed || state.loading;
   els.insertTemplateBtn.disabled = completed || state.loading;
+  els.customTitleInput.disabled = run.turnCount > 0 || completed;
+  els.customPromptInput.disabled = run.turnCount > 0 || completed;
 }
 
-async function submitTurn({ message, intent, allowFallback }) {
+async function submitTurn({ message, code, intent, allowFallback }) {
   if (!state.run || state.run.status === 'completed' || state.loading) {
     return;
   }
 
   state.loading = true;
-  state.pendingSubmission = { message, intent };
+  state.pendingSubmission = { message, code, intent };
   hideErrorBanner();
   updateLoadingUI(true, intent);
   feedback.notify('send');
 
   try {
+    const customProblem =
+      state.selectedProblemId === 'custom'
+        ? { title: state.customTitle, prompt: state.customPrompt }
+        : undefined;
+
     const res = await fetch('/api/run/turn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         runId: state.run.runId,
         message,
+        code,
+        language: state.selectedLanguage,
+        customProblem,
         intent,
         allowFallback
       })
@@ -515,7 +824,9 @@ async function submitTurn({ message, intent, allowFallback }) {
       feedback.notify('error');
       showErrorBanner({
         title: 'AI Tutor Unavailable — Turn Not Used',
-        message: data.error || 'The AI tutor could not complete this request. You can retry or use fallback guidance.',
+        message:
+          data.error ||
+          'The AI tutor could not complete this request. You can retry or use fallback guidance.',
         showActions: Boolean(data.retryable || data.fallbackAvailable)
       });
       return;
@@ -530,6 +841,7 @@ async function submitTurn({ message, intent, allowFallback }) {
     if (state.run.status === 'completed') {
       feedback.notify('complete');
       showToast(`Run complete: ${state.run.summary?.label || 'Summary ready'}`);
+      document.getElementById('start-new-run-btn')?.focus();
     } else if (latest?.kind === 'hint') {
       feedback.notify('hint');
       showToast(`Hint ${latest.hintNumber} received`);
@@ -538,12 +850,6 @@ async function submitTurn({ message, intent, allowFallback }) {
       showToast('Clarifying question received');
     } else {
       showToast('Response received');
-    }
-
-    if (state.run.status === 'completed') {
-      document.getElementById('start-new-run-btn')?.focus();
-    } else {
-      els.answerInput.focus();
     }
   } catch {
     feedback.notify('error');
@@ -561,16 +867,26 @@ async function submitTurn({ message, intent, allowFallback }) {
   }
 }
 
-async function handleStartNewRun() {
+async function handleStartNewRun({ quietToast = false } = {}) {
   if (state.loading) return;
   state.loading = true;
   hideErrorBanner();
 
   try {
+    const customProblem =
+      state.selectedProblemId === 'custom'
+        ? { title: state.customTitle, prompt: state.customPrompt }
+        : undefined;
+
     const res = await fetch('/api/run/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ previousRunId: state.run?.runId })
+      body: JSON.stringify({
+        previousRunId: state.run?.runId,
+        problemId: state.selectedProblemId,
+        language: state.selectedLanguage,
+        customProblem
+      })
     });
     const data = await res.json();
     state.run = data.run;
@@ -580,8 +896,9 @@ async function handleStartNewRun() {
     renderArrayCells();
     renderRun();
     feedback.notify('send');
-    showToast('Started a fresh run');
-    els.answerInput.focus();
+    if (!quietToast) {
+      showToast('Started a fresh run');
+    }
   } catch {
     showErrorBanner({
       title: 'Could not reset run',
@@ -598,11 +915,12 @@ function updateLoadingUI(isLoading, intent) {
   if (state.run) {
     updateComposerAvailability(state.run);
   }
+  const langInfo = getActiveLanguage();
   if (isLoading) {
     els.submitBtnText.textContent =
       intent === 'show_solution' ? 'Loading Solution…' : 'Evaluating…';
   } else {
-    els.submitBtnText.textContent = 'Submit Answer';
+    els.submitBtnText.textContent = langInfo.isCode ? 'Submit Code' : 'Submit Answer';
   }
 }
 
@@ -625,4 +943,12 @@ function showToast(text) {
   state.toastTimer = setTimeout(() => {
     els.toast.hidden = true;
   }, 2400);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
