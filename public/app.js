@@ -470,11 +470,19 @@ async function switchLanguage(langId) {
   invalidateTestGate();
 
   if (state.run && state.run.status === 'active') {
-    await fetch('/api/run/language', {
+    const langRes = await fetch('/api/run/language', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ runId: state.run.runId, language: langId })
-    }).catch(() => {});
+      body: JSON.stringify({
+        runId: state.run.runId,
+        stateToken: state.run.stateToken,
+        language: langId
+      })
+    }).catch(() => null);
+    if (langRes && langRes.ok) {
+      const langData = await langRes.json().catch(() => null);
+      if (langData?.run) state.run = langData.run;
+    }
   }
   showToast(`Switched to ${langId}`);
 }
@@ -719,6 +727,7 @@ async function handleRunTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         runId: state.run.runId,
+        stateToken: state.run.stateToken,
         code,
         language: state.selectedLanguage,
         customProblem:
@@ -890,6 +899,7 @@ async function submitTurn({ message, code, intent, allowFallback }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         runId: state.run.runId,
+        stateToken: state.run.stateToken,
         message,
         code,
         language: state.selectedLanguage,

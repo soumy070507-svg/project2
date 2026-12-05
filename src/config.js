@@ -43,7 +43,9 @@ export function loadLocalEnv(envPath = path.resolve(process.cwd(), '.env')) {
 export function getConfig(env = process.env) {
   const provider = (env.AI_PROVIDER || 'gemini').trim().toLowerCase();
   const port = Number.parseInt(env.PORT || '3000', 10);
-  const timeoutMs = Number.parseInt(env.AI_TIMEOUT_MS || '20000', 10);
+  // Keep timeout strictly under Vercel's 10s free-tier lambda limit when running on Vercel
+  const defaultTimeout = env.VERCEL ? '8000' : '15000';
+  const timeoutMs = Number.parseInt(env.AI_TIMEOUT_MS || defaultTimeout, 10);
 
   const geminiApiKey = (env.GEMINI_API_KEY || '').trim();
   const geminiModel = (env.GEMINI_MODEL || 'gemini-2.5-flash').trim();

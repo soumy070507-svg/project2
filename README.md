@@ -47,6 +47,15 @@ npm test
 
 ## Privacy & Security
 
-- API keys (`GEMINI_API_KEY`, `AI_API_KEY`) live only on the server and are never sent to browser code or `/api/health`.
-- Untrusted learner code is never executed via `eval`/`exec` on the Node server; JavaScript tests run in an isolated browser Web Worker (`public/testWorker.js`).
-- Active run state lives in ephemeral RAM (`EphemeralRunStore`) and resets on **Start New Run** or problem switch.
+- API keys (`GEMINI_API_KEY`, `AI_API_KEY`, `SESSION_SECRET`) live only on the server and are never sent to browser code or `/api/health`.
+- Active run state is sealed in an authenticated **AES-256-GCM `stateToken`** (`src/core/stateCrypto.js`) so serverless deployments (like Vercel) remain stateless and tamper-proof without storing student data in a database.
+- Untrusted learner code is never executed via `eval`/`exec` on the Node server; JavaScript tests run in an isolated browser Web Worker (`public/testWorker.js`) locked with `connect-src 'none'`.
+- `.gitignore` excludes `.env`, `.env.*` (except `.env.example`), and `.vercel/` so secrets never reach GitHub.
+
+## Deploying to Vercel (No-Cost Serverless)
+
+1. Import the GitHub repository into Vercel (uses [vercel.json](vercel.json) and [api/index.js](api/index.js) automatically).
+2. In Vercel **Project Settings → Environment Variables**, add:
+   - `SESSION_SECRET` (any long random string)
+   - `GEMINI_API_KEY` (optional, from Google AI Studio for live AI)
+3. Deploy — `AI_TIMEOUT_MS` automatically adjusts to `8000ms` on Vercel so requests never hit Vercel's 10s free-tier lambda timeout.

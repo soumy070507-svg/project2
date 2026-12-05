@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAppServer } from '../server.js';
+import { createAppServer, createRequestHandler } from '../server.js';
 import { AIProviderError, callAIProvider } from '../src/core/aiProvider.js';
 import { EphemeralRunStore } from '../src/core/runStore.js';
+import { sealRunState, unsealRunState } from '../src/core/stateCrypto.js';
 import { UNDERSTANDING_LABELS } from '../src/core/stateMachine.js';
 
 async function withTestServer({ callAI, aiConfigured = true }, fn) {
@@ -15,7 +16,7 @@ async function withTestServer({ callAI, aiConfigured = true }, fn) {
       provider: 'gemini',
       aiConfigured,
       activeModel: 'gemini-2.5-flash',
-      gemini: { apiKey: aiConfigured ? 'test-secret-key-do-not-leak' : '', model: 'gemini-2.5-flash' },
+      gemini: { apiKey: aiConfigured ? 'mock-unit-test-value' : '', model: 'gemini-2.5-flash' },
       openaiCompatible: { baseUrl: '', apiKey: '', model: '' }
     }),
     callAI
@@ -46,7 +47,7 @@ test('GET /api/health, /api/visualizer, and static files never expose secrets or
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.doesNotMatch(JSON.stringify(health), /test-secret-key-do-not-leak/);
+    assert.doesNotMatch(JSON.stringify(health), /mock-unit-test-value/);
     assert.equal(
       health.catalog.problems.some((p) => /binary\s*search/i.test(p.title)),
       false
@@ -61,9 +62,14 @@ test('GET /api/health, /api/visualizer, and static files never expose secrets or
     const htmlRes = await fetch(`${baseUrl}/`);
     assert.equal(htmlRes.status, 200);
     assert.equal(htmlRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.doesNotMatch(htmlRes.headers.get('content-security-policy') || '', /unsafe-eval/);
     const html = await htmlRes.text();
     assert.match(html, /CodeCoach/);
     assert.doesNotMatch(html, /GEMINI_API_KEY/);
+
+    const workerRes = await fetch(`${baseUrl}/testWorker.js`);
+    assert.equal(workerRes.status, 200);
+    assert.match(workerRes.headers.get('content-security-policy') || '', /connect-src 'none'/);
   });
 });
 
@@ -276,7 +282,7 @@ test('callAIProvider handles missing key, malformed output, 429 rate limit, and 
   const configured = {
     ...baseConfig,
     aiConfigured: true,
-    gemini: { apiKey: 'fake-key', model: 'gemini-2.5-flash' }
+    gemini: { apiKey: 'mock-unit-test-value', model: 'gemini-2.5-flash' }
   };
 
   await assert.rejects(
@@ -302,4 +308,56 @@ test('callAIProvider handles missing key, malformed output, 429 rate limit, and 
       ),
     (err) => err.code === 'AI_RATE_LIMITED'
   );
+});
+
+test('AES-256-GCM stateToken hydrates across cold serverless instances and rejects tampering', async () => {
+  const key = Buffer.alloc(32, 7);
+  const sealed = sealRunState({ runId: 'run-abc', turnCount: 1, createdAt: Date.now() }, key);
+  assert.equal(unsealRunState(sealed, key).turnCount, 1);
+
+  // Tamper 1 character -> GCM auth tag rejects
+  const tampered = `${sealed.slice(0, -2)}XX`;
+  assert.equal(unsealRunState(tampered, key), null);
+
+  // Simulate cold Vercel lambda store hydrating from stateToken with pre-parsed req.body
+  const storeA = new EphemeralRunStore();
+  const run = storeA.createRun({ problemId: 'two-sum', language: 'python' });
+  const token = storeA.sealState(run);
+
+  const storeB = new EphemeralRunStore(); // Empty cold instance!
+  const handlerB = createRequestHandler({
+    store: storeB,
+    getConfigFn: () => ({
+      port: 0,
+      aiTimeoutMs: 5000,
+      provider: 'gemini',
+      aiConfigured: false,
+      activeModel: 'gemini-2.5-flash',
+      gemini: { apiKey: '', model: 'gemini-2.5-flash' },
+      openaiCompatible: { baseUrl: '', apiKey: '', model: '' }
+    })
+  });
+
+  let statusCode = 0;
+  let rawBody = '';
+  const mockReq = {
+    url: '/api/run/language',
+    method: 'POST',
+    headers: { host: 'example.vercel.app' },
+    body: { runId: run.runId, stateToken: token, language: 'rust' }
+  };
+  const mockRes = {
+    writeHead(code) {
+      statusCode = code;
+    },
+    end(chunk) {
+      rawBody = String(chunk || '');
+    }
+  };
+
+  await handlerB(mockReq, mockRes);
+  assert.equal(statusCode, 200);
+  const parsed = JSON.parse(rawBody);
+  assert.equal(parsed.run.language, 'rust');
+  assert.ok(parsed.run.stateToken && parsed.run.stateToken !== token);
 });

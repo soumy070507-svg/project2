@@ -29,14 +29,19 @@ const SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 });
 
+const WORKER_CSP =
+  "default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none';";
+
 /**
- * Creates the HTTP server with injectable dependencies for testing.
+ * Creates a portable Node HTTP request handler usable by both local HTTP server
+ * and serverless platforms like Vercel.
  */
-export function createAppServer({
+export function createRequestHandler({
   getConfigFn = () => getConfig(process.env),
   callAI = callAIProvider,
   store = new EphemeralRunStore(),
@@ -48,7 +53,7 @@ export function createAppServer({
     callAI
   });
 
-  return http.createServer(async (req, res) => {
+  return async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const pathname = url.pathname;
@@ -89,6 +94,7 @@ export function createAppServer({
         const body = await readJsonBody(req);
         const result = await tutorService.verifyTests({
           runId: typeof body?.runId === 'string' ? body.runId : '',
+          stateToken: typeof body?.stateToken === 'string' ? body.stateToken : undefined,
           code: typeof body?.code === 'string' ? body.code : '',
           language: typeof body?.language === 'string' ? body.language : undefined,
           customProblem: body?.customProblem,
@@ -122,14 +128,16 @@ export function createAppServer({
       if (pathname === '/api/run/language' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const runId = typeof body?.runId === 'string' ? body.runId : '';
-        const language = typeof body?.language === 'string' ? body.language : 'concept';
-        const run = tutorService.setRunLanguage({ runId, language });
+        const stateToken = typeof body?.stateToken === 'string' ? body.stateToken : undefined;
+        const language = typeof body?.language === 'string' ? body.language : 'javascript';
+        const run = tutorService.setRunLanguage({ runId, stateToken, language });
         return sendJson(res, 200, { run });
       }
 
       if (pathname === '/api/run/turn' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const runId = typeof body?.runId === 'string' ? body.runId : '';
+        const stateToken = typeof body?.stateToken === 'string' ? body.stateToken : undefined;
         const message = typeof body?.message === 'string' ? body.message : '';
         const code = typeof body?.code === 'string' ? body.code : '';
         const language = typeof body?.language === 'string' ? body.language : undefined;
@@ -140,6 +148,7 @@ export function createAppServer({
 
         const result = await tutorService.submitTurn({
           runId,
+          stateToken,
           message,
           code,
           language,
@@ -172,10 +181,27 @@ export function createAppServer({
       };
       return sendJson(res, status, payload);
     }
-  });
+  };
+}
+
+/**
+ * Creates the HTTP server with injectable dependencies for local execution and testing.
+ */
+export function createAppServer(options = {}) {
+  return http.createServer(createRequestHandler(options));
 }
 
 async function readJsonBody(req) {
+  // Support serverless runtimes (e.g. Vercel) that may pre-parse req.body
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'object' && !Array.isArray(req.body) && !Buffer.isBuffer(req.body)) {
+      return req.body;
+    }
+    if (typeof req.body === 'string') {
+      return parseJsonObjectString(req.body);
+    }
+  }
+
   const chunks = [];
   let totalBytes = 0;
 
@@ -192,9 +218,14 @@ async function readJsonBody(req) {
 
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
+  return parseJsonObjectString(raw);
+}
 
+function parseJsonObjectString(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return {};
   try {
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(trimmed);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('JSON body must be an object.');
     }
@@ -236,11 +267,16 @@ async function serveStaticFile(publicDir, pathname, method, res) {
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const content = await fs.readFile(filePath);
 
-    res.writeHead(200, {
+    const headers = {
       ...SECURITY_HEADERS,
       'Content-Type': contentType,
       'Content-Length': content.length
-    });
+    };
+    if (normalized === '/testWorker.js') {
+      headers['Content-Security-Policy'] = WORKER_CSP;
+    }
+
+    res.writeHead(200, headers);
     if (method === 'HEAD') {
       return res.end();
     }
@@ -250,9 +286,9 @@ async function serveStaticFile(publicDir, pathname, method, res) {
   }
 }
 
-// Start server directly when run as entry point
+// Start server directly only when run as standalone CLI entry point (not when imported on Vercel)
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
-if (isMain) {
+if (isMain && !process.env.VERCEL) {
   loadLocalEnv();
   const config = getConfig(process.env);
   const server = createAppServer({ getConfigFn: () => getConfig(process.env) });

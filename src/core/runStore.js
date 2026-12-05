@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import { createInitialRunState } from './stateMachine.js';
+import { sealRunState, unsealRunState } from './stateCrypto.js';
 
 const DEFAULT_TTL_MS = 60 * 60 * 1000; // 1 hour ephemeral active-run lifetime
 
 /**
- * Ephemeral in-memory store for active tutoring runs.
- * Does not persist conversation content or learner data to disk or database.
+ * Ephemeral in-memory store for active tutoring runs, with AES-256-GCM stateless
+ * token hydration support for serverless platforms like Vercel.
  */
 export class EphemeralRunStore {
   /**
@@ -34,12 +35,33 @@ export class EphemeralRunStore {
   }
 
   /**
+   * Resolves a run from local RAM or, if absent (e.g. serverless cold start),
+   * verifies and decrypts the sealed stateToken matching runId.
+   *
    * @param {string} runId
+   * @param {string} [stateToken]
    */
-  getRun(runId) {
+  getRun(runId, stateToken) {
     if (!runId || typeof runId !== 'string') return null;
     this.cleanupExpired();
-    return this.runs.get(runId) || null;
+    const existing = this.runs.get(runId);
+    if (existing) return existing;
+
+    if (typeof stateToken === 'string' && stateToken) {
+      const hydrated = unsealRunState(stateToken);
+      if (hydrated && hydrated.runId === runId) {
+        this.runs.set(runId, hydrated);
+        return hydrated;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * @param {object} state
+   */
+  sealState(state) {
+    return sealRunState(state);
   }
 
   /**

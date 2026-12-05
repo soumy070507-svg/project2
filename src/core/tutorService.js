@@ -14,7 +14,7 @@ import { hashCodeSubmission, verifyProblemTests } from './testVerifier.js';
  * Serializes run state for the client without exposing internal secrets or unrevealed solutions.
  * @param {ReturnType<import('./stateMachine.js').createInitialRunState>} state
  */
-export function serializePublicRunState(state) {
+export function serializePublicRunState(state, stateToken = null) {
   const ctx = resolveProblemContext({
     problemId: state.problemId,
     language: state.language,
@@ -23,6 +23,7 @@ export function serializePublicRunState(state) {
 
   return {
     runId: state.runId,
+    stateToken,
     problemId: ctx.problemId,
     language: ctx.language,
     customProblem: ctx.customProblem,
@@ -65,7 +66,7 @@ export class TutorService {
       language: ctx.language,
       customProblem: ctx.customProblem
     });
-    return serializePublicRunState(state);
+    return serializePublicRunState(state, this.store.sealState(state));
   }
 
   resetAndStartNewRun(previousRunId, options = {}) {
@@ -75,8 +76,8 @@ export class TutorService {
     return this.startRun(options);
   }
 
-  setRunLanguage({ runId, language }) {
-    const state = this.store.getRun(runId);
+  setRunLanguage({ runId, stateToken, language }) {
+    const state = this.store.getRun(runId, stateToken);
     if (!state) {
       const err = new Error('Active run not found or expired.');
       err.status = 404;
@@ -97,11 +98,11 @@ export class TutorService {
     state.language = ctx.language;
     state.testsPassed = false;
     state.lastTestedCodeHash = null;
-    return serializePublicRunState(state);
+    return serializePublicRunState(state, this.store.sealState(state));
   }
 
-  async verifyTests({ runId, code = '', language, customProblem, clientResults, allowFallback = false }) {
-    const state = this.store.getRun(runId);
+  async verifyTests({ runId, stateToken, code = '', language, customProblem, clientResults, allowFallback = false }) {
+    const state = this.store.getRun(runId, stateToken);
     if (!state) {
       const err = new Error('Active run not found or expired.');
       err.status = 404;
@@ -135,7 +136,7 @@ export class TutorService {
     });
 
     return {
-      run: serializePublicRunState(state),
+      run: serializePublicRunState(state, this.store.sealState(state)),
       verification
     };
   }
@@ -147,6 +148,7 @@ export class TutorService {
    */
   async submitTurn({
     runId,
+    stateToken,
     message = '',
     code = '',
     language,
@@ -155,7 +157,7 @@ export class TutorService {
     allowFallback = false,
     bypassTestGate = false
   }) {
-    const state = this.store.getRun(runId);
+    const state = this.store.getRun(runId, stateToken);
     if (!state) {
       const err = new Error('Active run not found or expired. Please start a new run.');
       err.status = 404;
@@ -317,7 +319,7 @@ export class TutorService {
       }
 
       return {
-        run: serializePublicRunState(state),
+        run: serializePublicRunState(state, this.store.sealState(state)),
         latestTutorEntry: tutorEntry
       };
     } finally {
