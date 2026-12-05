@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConfig, loadLocalEnv } from './src/config.js';
 import { callAIProvider } from './src/core/aiProvider.js';
-import { getPublicConceptCard } from './src/core/conceptCard.js';
-import { getPublicCatalog } from './src/core/problems.js';
+import { answerCodingHelpQuestion } from './src/core/helpChatbot.js';
+import { buildVisualizerFrames, getPublicCatalog } from './src/core/problems.js';
 import { EphemeralRunStore } from './src/core/runStore.js';
 import { TutorService } from './src/core/tutorService.js';
 
@@ -30,7 +30,7 @@ const SECURITY_HEADERS = Object.freeze({
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+    "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 });
 
 /**
@@ -60,9 +60,42 @@ export function createAppServer({
           aiConfigured: config.aiConfigured,
           provider: config.provider,
           model: config.aiConfigured ? config.activeModel : null,
-          conceptCard: getPublicConceptCard(),
           catalog: getPublicCatalog()
         });
+      }
+
+      if (pathname === '/api/visualizer' && req.method === 'GET') {
+        const problemId = url.searchParams.get('problemId') || 'two-sum';
+        return sendJson(res, 200, {
+          problemId,
+          frames: buildVisualizerFrames(problemId)
+        });
+      }
+
+      if (pathname === '/api/chat/help' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await answerCodingHelpQuestion({
+          config: getConfigFn(),
+          question: typeof body?.question === 'string' ? body.question : '',
+          problemId: typeof body?.problemId === 'string' ? body.problemId : undefined,
+          language: typeof body?.language === 'string' ? body.language : undefined,
+          customProblem: body?.customProblem,
+          allowFallback: body?.allowFallback === true
+        });
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === '/api/run/verify-tests' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await tutorService.verifyTests({
+          runId: typeof body?.runId === 'string' ? body.runId : '',
+          code: typeof body?.code === 'string' ? body.code : '',
+          language: typeof body?.language === 'string' ? body.language : undefined,
+          customProblem: body?.customProblem,
+          clientResults: Array.isArray(body?.clientResults) ? body.clientResults : undefined,
+          allowFallback: body?.allowFallback === true
+        });
+        return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/run/start' && req.method === 'POST') {
@@ -103,6 +136,7 @@ export function createAppServer({
         const customProblem = body?.customProblem;
         const intent = body?.intent === 'show_solution' ? 'show_solution' : 'submit';
         const allowFallback = body?.allowFallback === true;
+        const bypassTestGate = body?.bypassTestGate === true;
 
         const result = await tutorService.submitTurn({
           runId,
@@ -111,7 +145,8 @@ export function createAppServer({
           language,
           customProblem,
           intent,
-          allowFallback
+          allowFallback,
+          bypassTestGate
         });
         return sendJson(res, 200, result);
       }

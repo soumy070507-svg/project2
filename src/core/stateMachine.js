@@ -33,9 +33,11 @@ const PLAIN_SHOW_SOLUTION_PATTERNS = [
 export function createInitialRunState(runId, options = {}) {
   return {
     runId,
-    problemId: options.problemId || 'binary-search-trace',
-    language: options.language || 'concept',
+    problemId: options.problemId || 'two-sum',
+    language: options.language || 'javascript',
     customProblem: options.customProblem || null,
+    testsPassed: false,
+    lastTestedCodeHash: null,
     status: 'active',
     turnCount: 0,
     hintCount: 0,

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>The AI Learning Companion — Teach, Don’t Tell</title>
+    <title>CodeCoach Studio — Interview Prep &amp; AI Tutor</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,299 +13,312 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <a class="skip-link" href="#answer-input">Skip to workspace composer</a>
+    <a class="skip-link" href="#code-input">Skip to code editor</a>
 
-    <header class="app-header">
-      <div class="header-inner">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M4 6.5A2.5 2.5 0 0 1 6.5 4H11v16H6.5A2.5 2.5 0 0 1 4 17.5v-11Zm9-2.5h4.5A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5H13V4Z"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M15.5 9.5h2M15.5 13h2M6.5 9.5h2M6.5 13h2"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-              />
-            </svg>
-          </div>
-          <div>
-            <h1 class="brand-title">The AI Learning Companion</h1>
-            <p class="brand-subtitle">Teach, Don’t Tell &middot; Socratic Coding &amp; Algorithm Tutor</p>
-          </div>
+    <!-- Google Chrome-Style Browser Top Frame -->
+    <header class="browser-chrome">
+      <div class="browser-tabs-row">
+        <div class="window-dots" aria-hidden="true">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-amber"></span>
+          <span class="dot dot-green"></span>
         </div>
 
-        <div class="header-controls">
+        <div id="browser-tab-strip" class="browser-tab-strip" role="tablist" aria-label="Open coding problems"></div>
+
+        <div class="chrome-quick-actions">
           <div id="ai-status-pill" class="status-pill" role="status" aria-live="polite">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="ai-status-text">Checking AI status…</span>
+            <span id="ai-status-text">Checking AI…</span>
           </div>
 
           <button
             type="button"
+            id="theme-toggle-btn"
+            class="icon-pill-btn"
+            aria-pressed="false"
+            aria-label="Switch between bright and dark theme"
+          >
+            <span id="theme-icon" aria-hidden="true">☀️</span>
+            <span id="theme-label">Bright</span>
+          </button>
+
+          <button
+            type="button"
             id="sound-toggle-btn"
-            class="toggle-btn"
+            class="icon-pill-btn"
             aria-pressed="false"
             aria-label="Toggle subtle touch sound feedback"
           >
-            <span class="toggle-icon" aria-hidden="true" id="sound-icon"></span>
+            <span id="sound-icon" aria-hidden="true">🔇</span>
             <span id="sound-label">Sound: Off</span>
+          </button>
+
+          <button
+            type="button"
+            id="help-bot-toggle-btn"
+            class="icon-pill-btn btn-help-trigger"
+            aria-expanded="false"
+            aria-controls="help-chatbot-drawer"
+          >
+            <span aria-hidden="true">💬</span>
+            <span>Help Chatbot</span>
           </button>
         </div>
       </div>
 
-      <!-- Problem & Language Studio Bar -->
-      <div class="studio-bar">
-        <div class="studio-group">
-          <span class="studio-label">Challenge</span>
-          <div id="problem-pills" class="pill-strip" role="group" aria-label="Choose coding challenge"></div>
+      <!-- Browser Omnibox / Search & Company Filter Bar -->
+      <div class="browser-omnibox-row">
+        <div class="brand-compact">
+          <span class="brand-badge" aria-hidden="true">{ }</span>
+          <span class="brand-name">CodeCoach</span>
         </div>
 
-        <div class="studio-group">
-          <span class="studio-label">Language</span>
-          <div id="language-pills" class="pill-strip" role="group" aria-label="Choose programming language"></div>
+        <div class="omnibox-wrap">
+          <span class="omnibox-lock" aria-hidden="true">🔒</span>
+          <span class="omnibox-prefix">codecoach://problems/</span>
+          <input
+            id="question-search-input"
+            type="search"
+            class="omnibox-input"
+            placeholder="Search interview questions or company (e.g. Google, Amazon, Two Sum)…"
+            aria-label="Search coding questions or companies"
+          />
+          <select id="company-filter-select" class="omnibox-select" aria-label="Filter by asked company">
+            <option value="all">All Companies</option>
+          </select>
+        </div>
+
+        <div class="omnibox-meta">
+          <span id="turn-counter-text" class="counter-chip">Turn 1 / 3</span>
+          <span id="hint-counter-badge" class="counter-chip">Hints: 0 / 2</span>
         </div>
       </div>
-
-      <nav class="learning-path" aria-label="Learning flow stages">
-        <ol class="path-steps" id="learning-path-steps">
-          <li class="path-step is-active" data-stage="read" aria-current="step">
-            <span class="step-num" aria-hidden="true">1</span>
-            <span>Read the challenge</span>
-          </li>
-          <li class="path-step" data-stage="think">
-            <span class="step-num" aria-hidden="true">2</span>
-            <span>Think &amp; code</span>
-          </li>
-          <li class="path-step" data-stage="hint">
-            <span class="step-num" aria-hidden="true">3</span>
-            <span>Get a hint</span>
-          </li>
-          <li class="path-step" data-stage="reflect">
-            <span class="step-num" aria-hidden="true">4</span>
-            <span>Reflect</span>
-          </li>
-        </ol>
-      </nav>
     </header>
 
-    <main class="workspace-grid">
-      <!-- Left / Top Sticky Panel: Active Problem & Concept Card -->
-      <aside class="reference-column" aria-label="Active coding challenge and reference notes">
-        <section class="card problem-card" aria-labelledby="problem-heading">
-          <div class="card-header-row">
+    <!-- LeetCode-Style Split Workspace -->
+    <main class="lc-workspace">
+      <!-- Left Pane: Problem Description, Asked Companies, Visualizer & Tutor Log -->
+      <section class="pane pane-left card" aria-label="Problem details, companies, and visualizer">
+        <div class="pane-tabs" role="tablist" aria-label="Left panel views">
+          <button type="button" class="pane-tab is-active" data-left-tab="description" role="tab" aria-selected="true">
+            Description
+          </button>
+          <button type="button" class="pane-tab" data-left-tab="companies" role="tab" aria-selected="false">
+            Asked Companies
+          </button>
+          <button type="button" class="pane-tab" data-left-tab="visualizer" role="tab" aria-selected="false">
+            Code Visualizer
+          </button>
+          <button type="button" class="pane-tab" data-left-tab="tutor" role="tab" aria-selected="false">
+            AI Tutor (<span id="tutor-msg-count">0</span>)
+          </button>
+        </div>
+
+        <!-- Tab 1: Description -->
+        <div id="left-panel-description" class="pane-scroll">
+          <div class="problem-title-row">
             <div>
-              <span id="problem-eyebrow" class="eyebrow">Active Practice Problem</span>
-              <h2 id="problem-heading" class="card-title">Binary Search</h2>
-            </div>
-            <div id="problem-badge" class="target-badge" aria-label="Target element is 31">
-              <span id="problem-badge-label" class="target-label">Target</span>
-              <span id="problem-badge-value" class="target-value">31</span>
-            </div>
-          </div>
-
-          <p id="problem-lead" class="problem-lead"></p>
-
-          <!-- Interactive Binary Search Array Board (shown for Binary Search) -->
-          <div id="array-board" class="array-board" role="group" aria-label="Sorted array elements and zero-based indices">
-            <div id="array-cells" class="array-cells"></div>
-            <div class="scratchpad-bar">
-              <span class="scratchpad-hint">Tap cells to toggle personal L / M / H pins</span>
-              <button type="button" id="clear-pins-btn" class="text-btn" hidden>Clear pins</button>
+              <h1 id="problem-heading" class="problem-title">1. Two Sum</h1>
+              <div class="problem-badges-row">
+                <span id="problem-diff-badge" class="diff-badge diff-easy">Easy</span>
+                <span id="problem-cat-badge" class="tag-pill">Arrays &amp; Hash Map</span>
+                <span id="most-asked-badge" class="most-asked-pill">★ Most Asked by Top Companies</span>
+              </div>
             </div>
           </div>
 
-          <!-- Examples Block (shown for other built-in coding problems) -->
-          <div id="examples-board" class="examples-board" hidden></div>
+          <div class="asked-inline-section">
+            <span class="mini-label">Asked by:</span>
+            <div id="problem-company-pills" class="company-pills"></div>
+          </div>
 
-          <!-- Custom Question Editor (shown when Custom Coding Problem is selected) -->
+          <p id="problem-overview" class="problem-text"></p>
+
+          <!-- Custom Problem Editor (when Custom tab selected) -->
           <div id="custom-problem-panel" class="custom-problem-panel" hidden>
-            <label for="custom-title-input" class="custom-field-label">Problem Title</label>
-            <input
-              id="custom-title-input"
-              type="text"
-              class="custom-input"
-              maxlength="120"
-              placeholder="e.g., Find First and Last Position in Sorted Array"
-            />
-            <label for="custom-prompt-input" class="custom-field-label">Problem Statement / Question</label>
+            <label for="custom-title-input" class="custom-label">Question Title</label>
+            <input id="custom-title-input" type="text" class="custom-field" maxlength="120" placeholder="e.g., Rotate Image or Coin Change" />
+            <label for="custom-company-input" class="custom-label">Asked Company (optional)</label>
+            <input id="custom-company-input" type="text" class="custom-field" maxlength="80" placeholder="e.g., Google, Amazon" />
+            <label for="custom-prompt-input" class="custom-label">Problem Statement</label>
+            <textarea id="custom-prompt-input" class="custom-field" rows="3" maxlength="2000" placeholder="Describe any coding question (except Binary Search)…"></textarea>
+          </div>
+
+          <div id="examples-board" class="examples-board"></div>
+
+          <div id="constraints-board" class="constraints-board">
+            <h2 class="section-sm-title">Constraints</h2>
+            <ul id="constraints-list" class="clean-list"></ul>
+          </div>
+
+          <div class="constraints-board">
+            <h2 class="section-sm-title">Algorithm Checklist</h2>
+            <ol id="task-items-list" class="clean-list"></ol>
+          </div>
+        </div>
+
+        <!-- Tab 2: Asked Companies Directory & Problem Catalog -->
+        <div id="left-panel-companies" class="pane-scroll" hidden>
+          <div class="section-intro">
+            <h2 class="section-md-title">Asked Companies &amp; High-Frequency Questions</h2>
+            <p class="muted-sm">Click any company to filter problems frequently asked in interviews (excluding Binary Search).</p>
+          </div>
+          <div id="companies-directory" class="companies-directory"></div>
+          <h3 class="section-sm-title" style="margin-top: 14px;">Matching Coding Questions</h3>
+          <div id="company-problem-list" class="company-problem-list"></div>
+        </div>
+
+        <!-- Tab 3: Code Visualizer -->
+        <div id="left-panel-visualizer" class="pane-scroll" hidden>
+          <div class="vis-header">
+            <div>
+              <h2 class="section-md-title">Algorithm &amp; Code Visualizer</h2>
+              <p class="muted-sm">Step through array/string state, pointers, and data structures visually.</p>
+            </div>
+            <div class="vis-controls">
+              <button type="button" id="vis-prev-btn" class="btn-xs">Prev</button>
+              <button type="button" id="vis-play-btn" class="btn-xs btn-xs-primary">Play</button>
+              <button type="button" id="vis-next-btn" class="btn-xs">Next</button>
+              <button type="button" id="vis-reset-btn" class="btn-xs">Reset</button>
+            </div>
+          </div>
+
+          <div class="vis-stage">
+            <div class="vis-step-bar">
+              <span id="vis-step-badge" class="tag-pill">Step 1</span>
+              <strong id="vis-step-title" class="vis-step-title"></strong>
+            </div>
+            <div id="vis-array-track" class="vis-array-track"></div>
+            <div id="vis-state-vars" class="vis-state-vars"></div>
+            <p id="vis-step-note" class="vis-step-note"></p>
+          </div>
+        </div>
+
+        <!-- Tab 4: AI Tutor Conversation & Summary -->
+        <div id="left-panel-tutor" class="pane-scroll" hidden>
+          <div id="conversation-log" class="conversation-log" role="log" aria-live="polite"></div>
+          <section id="summary-section" class="summary-panel" hidden></section>
+        </div>
+      </section>
+
+      <!-- Right Pane: Language Switcher, Code Editor & Test Case Console -->
+      <section class="pane pane-right" aria-label="Code editor and test runner">
+        <div class="card editor-card">
+          <div class="editor-topbar">
+            <div class="lang-pills" id="language-pills" role="group" aria-label="Select programming language"></div>
+
+            <div class="editor-top-actions">
+              <button type="button" id="reset-code-btn" class="btn-xs">Reset Code</button>
+              <button type="button" id="show-solution-btn" class="btn-xs">Show Solution</button>
+            </div>
+          </div>
+
+          <div class="editor-wrap">
+            <label for="code-input" class="sr-only">Code editor</label>
             <textarea
-              id="custom-prompt-input"
-              class="custom-textarea"
-              rows="4"
-              maxlength="2000"
-              placeholder="Paste or describe any coding question, inputs, and expected output..."
+              id="code-input"
+              class="code-textarea"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              maxlength="6000"
             ></textarea>
           </div>
 
-          <div class="task-checklist">
-            <h3 class="sub-heading">What to include:</h3>
-            <ol id="task-items-list" class="numbered-list"></ol>
-          </div>
-        </section>
-
-        <details class="card concept-card" id="concept-details" open>
-          <summary class="concept-summary">
-            <div>
-              <span class="eyebrow">Concept Card</span>
-              <span class="summary-title">Algorithm &amp; Complexity Notes</span>
-            </div>
-            <span class="chevron" aria-hidden="true"></span>
-          </summary>
-
-          <div class="concept-body">
-            <div class="concept-block">
-              <h3 class="sub-heading">Learning Objective</h3>
-              <p id="concept-objective" class="body-sm"></p>
-            </div>
-
-            <div class="concept-block">
-              <h3 class="sub-heading">How It Works</h3>
-              <p id="concept-overview" class="body-sm"></p>
-              <ol id="concept-steps" class="numbered-list compact-list"></ol>
-            </div>
-
-            <div class="concept-block">
-              <h3 class="sub-heading">Key Properties</h3>
-              <ul id="concept-points" class="bullet-list compact-list"></ul>
-            </div>
-          </div>
-        </details>
-      </aside>
-
-      <!-- Right / Main Column: Tutoring Session & Code/Response Workspace -->
-      <section class="tutor-column" aria-label="Interactive tutoring session">
-        <div class="card session-card">
-          <div class="session-toolbar">
-            <div class="turn-progress" aria-live="polite">
-              <span id="turn-counter-text" class="counter-primary">Turn 1 of 3</span>
-              <div class="turn-pips" id="turn-pips" aria-hidden="true">
-                <span class="pip"></span>
-                <span class="pip"></span>
-                <span class="pip"></span>
-              </div>
-            </div>
-
-            <div class="meter-group">
-              <span id="active-lang-badge" class="meta-badge meta-badge-blue">Mode: Concept Trace</span>
-              <span id="hint-counter-badge" class="meta-badge">Hints: 0 of 2</span>
-              <span id="clarify-status-badge" class="meta-badge">Clarification: Ready</span>
-            </div>
+          <div class="notes-bar">
+            <label for="answer-input" class="sr-only">Optional notes or approach explanation</label>
+            <input
+              id="answer-input"
+              type="text"
+              class="notes-input"
+              maxlength="2000"
+              placeholder="Optional explanation / complexity notes (e.g. O(n) using HashMap)…"
+            />
           </div>
 
-          <div
-            id="conversation-log"
-            class="conversation-log"
-            role="log"
-            aria-live="polite"
-            aria-relevant="additions"
-            aria-label="Tutoring conversation"
-          ></div>
-
-          <!-- End-of-run Understanding Summary -->
-          <section
-            id="summary-section"
-            class="summary-panel"
-            aria-labelledby="summary-heading"
-            hidden
-          ></section>
-
-          <!-- Provider Failure / Retry Banner -->
+          <!-- Provider Error / Retry Banner -->
           <div id="error-banner" class="error-banner" role="alert" hidden>
             <div class="error-banner-body">
-              <strong id="error-banner-title">AI Tutor Unavailable</strong>
-              <p id="error-banner-message" class="body-sm"></p>
+              <strong id="error-banner-title">Notice</strong>
+              <p id="error-banner-message" class="muted-sm"></p>
             </div>
             <div class="error-banner-actions">
-              <button type="button" id="retry-ai-btn" class="btn btn-primary">
-                Retry AI Tutor
-              </button>
-              <button type="button" id="use-fallback-btn" class="btn btn-secondary">
-                Use Fallback Guidance
-              </button>
+              <button type="button" id="retry-ai-btn" class="btn-xs btn-xs-primary">Retry AI</button>
+              <button type="button" id="use-fallback-btn" class="btn-xs">Use Fallback</button>
             </div>
           </div>
 
-          <!-- Response & Code Composer -->
-          <form id="answer-form" class="composer" novalidate>
-            <!-- Code Editor Block (shown when Python / Java / Go / Rust / JS is selected) -->
-            <div id="code-editor-panel" class="code-editor-panel" hidden>
-              <div class="code-editor-header">
-                <div class="code-lang-tag">
-                  <span class="code-dot" aria-hidden="true"></span>
-                  <span id="code-editor-lang-label">Python Editor</span>
-                </div>
-                <button type="button" id="reset-code-btn" class="text-btn">
-                  Reset starter code
-                </button>
-              </div>
-              <label for="code-input" class="sr-only">Write your code solution</label>
-              <textarea
-                id="code-input"
-                class="code-textarea"
-                rows="9"
-                spellcheck="false"
-                autocapitalize="off"
-                autocomplete="off"
-                autocorrect="off"
-                maxlength="6000"
-                placeholder="Write your code here..."
-              ></textarea>
+          <!-- Bottom Action Bar -->
+          <div class="editor-footer">
+            <div id="test-gate-status" class="test-gate-status">
+              <span class="gate-dot" aria-hidden="true"></span>
+              <span id="test-gate-text">Run all test cases to unlock Submit</span>
             </div>
 
-            <div class="composer-header">
-              <label id="answer-input-label" for="answer-input" class="composer-label">
-                Explain your Binary Search trace
-              </label>
-              <button
-                type="button"
-                id="insert-template-btn"
-                class="text-btn"
-                title="Insert an empty trace template without clues"
-              >
-                Insert starter template
+            <div class="footer-btns">
+              <button type="button" id="run-tests-btn" class="btn btn-secondary">
+                ▶ Run Tests
+              </button>
+              <button type="button" id="submit-answer-btn" class="btn btn-primary" disabled>
+                <span id="submit-btn-text">Submit Solution</span>
               </button>
             </div>
+          </div>
+        </div>
 
-            <textarea
-              id="answer-input"
-              name="answer"
-              rows="3"
-              maxlength="4000"
-              placeholder="Partial work is welcome. Explain your steps or ask about a specific part..."
-            ></textarea>
-
-            <div class="composer-footer">
-              <p class="helper-text" id="composer-helper">
-                Every submission counts as 1 turn (max 3). Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> to send.
-              </p>
-
-              <div class="composer-actions">
-                <button
-                  type="button"
-                  id="show-solution-btn"
-                  class="btn btn-ghost"
-                >
-                  Show Solution
-                </button>
-                <button
-                  type="submit"
-                  id="submit-answer-btn"
-                  class="btn btn-primary"
-                >
-                  <span id="submit-btn-text">Submit Answer</span>
-                </button>
-              </div>
-            </div>
-          </form>
+        <!-- LeetCode-Style Test Case & Output Console -->
+        <div class="card console-card">
+          <div class="console-header">
+            <span class="console-title">Test Cases &amp; Output</span>
+            <span id="console-summary-pill" class="tag-pill">Not run yet</span>
+          </div>
+          <div id="testcase-tabs" class="testcase-tabs"></div>
+          <div id="testcase-detail" class="testcase-detail"></div>
         </div>
       </section>
     </main>
+
+    <!-- Coding-Only Help Chatbot Drawer -->
+    <aside
+      id="help-chatbot-drawer"
+      class="chatbot-drawer card"
+      aria-label="Coding Help Chatbot"
+      hidden
+    >
+      <div class="chatbot-header">
+        <div>
+          <strong class="chatbot-title">Coding Help Assistant</strong>
+          <span class="chatbot-sub">Coding &amp; DSA only · Rejects off-topic questions</span>
+        </div>
+        <button type="button" id="close-chatbot-btn" class="btn-xs" aria-label="Close help chatbot">✕</button>
+      </div>
+
+      <div id="chatbot-messages" class="chatbot-messages" role="log" aria-live="polite">
+        <div class="chat-msg chat-bot">
+          Ask me about syntax in Python, Java, Go, Rust, or JS, debugging hints, or time/space complexity. Non-coding questions will be marked as invalid.
+        </div>
+      </div>
+
+      <div class="chatbot-chips">
+        <button type="button" class="chat-chip" data-chat-q="What is the target time and space complexity?">Complexity?</button>
+        <button type="button" class="chat-chip" data-chat-q="How do I use a HashMap or dict in my selected language?">Map syntax?</button>
+        <button type="button" class="chat-chip" data-chat-q="What edge case should I test?">Edge cases?</button>
+      </div>
+
+      <form id="chatbot-form" class="chatbot-form">
+        <label for="chatbot-input" class="sr-only">Ask a coding question</label>
+        <input
+          id="chatbot-input"
+          type="text"
+          class="chatbot-input"
+          maxlength="500"
+          placeholder="Ask a coding question…"
+        />
+        <button type="submit" id="chatbot-send-btn" class="btn-xs btn-xs-primary">Send</button>
+      </form>
+    </aside>
 
     <div id="visual-feedback-toast" class="feedback-toast" role="status" aria-live="polite" hidden></div>
 
