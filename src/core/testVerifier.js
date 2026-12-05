@@ -260,8 +260,43 @@ function runDeterministicCodeCaseCheck(problemId, code, testCases) {
     edgeCaseOk = basicLogicOk;
   } else if (problemId === 'product-except-self') {
     const noDiv = !/\/\s*nums/.test(lower);
-    const prefixSuffix = /prefix/.test(lower) && /suffix/.test(lower);
+    const prefixSuffix = /prefix|pre\b/.test(lower) && /suffix|suf\b/.test(lower);
     basicLogicOk = noDiv && prefixSuffix;
+    edgeCaseOk = basicLogicOk;
+  } else if (problemId === 'climbing-stairs') {
+    const hasLoop = /\b(for|while)\b/.test(lower);
+    const hasBase = /(n\s*<=\s*2|n\s*==\s*1)/.test(lower);
+    basicLogicOk = hasLoop && hasBase;
+    edgeCaseOk = basicLogicOk;
+  } else if (problemId === 'container-most-water') {
+    const hasTwoPtr = /(left|l)\b/.test(lower) && /(right|r)\b/.test(lower);
+    const hasMinMax = /min/.test(lower) && /max/.test(lower);
+    basicLogicOk = hasTwoPtr && hasMinMax && /\bwhile\b/.test(lower);
+    edgeCaseOk = basicLogicOk;
+  } else if (problemId === 'move-zeroes') {
+    const hasWrite = /\bw\b|write/.test(lower);
+    const hasLoop = /\bfor\b/.test(lower);
+    basicLogicOk = hasWrite && hasLoop && /!==\s*0|!=\s*0/.test(lower);
+    edgeCaseOk = basicLogicOk;
+  } else if (problemId === 'group-anagrams') {
+    const hasMap = /(map|buckets|\{\}|hashmap)/.test(lower);
+    const hasSort = /sort/.test(lower);
+    basicLogicOk = hasMap && hasSort && /\bfor\b/.test(lower);
+    edgeCaseOk = basicLogicOk;
+  } else if (problemId === 'coin-change') {
+    const hasDp = /\bdp\b/.test(lower);
+    const hasNested = /\bfor\b/.test(lower) && /min/.test(lower);
+    basicLogicOk = hasDp && hasNested;
+    edgeCaseOk = basicLogicOk && /-1/.test(lower);
+  } else if (problemId === 'top-k-frequent') {
+    const hasFreq = /(freq|buckets|map|hashmap)/.test(lower);
+    const hasLoop = /\bfor\b/.test(lower);
+    basicLogicOk = hasFreq && hasLoop;
+    edgeCaseOk = basicLogicOk;
+  } else if (problemId === 'house-robber') {
+    const hasPrev = /(prev1|p1)/.test(lower) && /(prev2|p2)/.test(lower);
+    const hasMax = /max/.test(lower) && /\bfor\b/.test(lower);
+    basicLogicOk = hasPrev && hasMax;
     edgeCaseOk = basicLogicOk;
   }
 

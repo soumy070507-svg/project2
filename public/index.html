@@ -84,6 +84,9 @@
             placeholder="Search interview questions or company (e.g. Google, Amazon, Two Sum)…"
             aria-label="Search coding questions or companies"
           />
+          <select id="category-filter-select" class="omnibox-select" aria-label="Filter by topic">
+            <option value="all">All Topics</option>
+          </select>
           <select id="company-filter-select" class="omnibox-select" aria-label="Filter by asked company">
             <option value="all">All Companies</option>
           </select>
@@ -173,15 +176,24 @@
         <div id="left-panel-visualizer" class="pane-scroll" hidden>
           <div class="vis-header">
             <div>
-              <h2 class="section-md-title">Algorithm &amp; Code Visualizer</h2>
-              <p class="muted-sm">Step through array/string state, pointers, and data structures visually.</p>
+              <h2 class="section-md-title">Animated Code Visualizer</h2>
+              <p class="muted-sm">Watch pointers, bars, and data structures animate step by step.</p>
             </div>
             <div class="vis-controls">
-              <button type="button" id="vis-prev-btn" class="btn-xs">Prev</button>
-              <button type="button" id="vis-play-btn" class="btn-xs btn-xs-primary">Play</button>
-              <button type="button" id="vis-next-btn" class="btn-xs">Next</button>
-              <button type="button" id="vis-reset-btn" class="btn-xs">Reset</button>
+              <button type="button" id="vis-prev-btn" class="btn-xs">◀ Prev</button>
+              <button type="button" id="vis-play-btn" class="btn-xs btn-xs-primary">▶ Play</button>
+              <button type="button" id="vis-next-btn" class="btn-xs">Next ▶</button>
+              <button type="button" id="vis-reset-btn" class="btn-xs">↺</button>
+              <select id="vis-speed-select" class="vis-speed-select" aria-label="Visualizer playback speed">
+                <option value="1400">0.7x</option>
+                <option value="950" selected>1x</option>
+                <option value="500">2x</option>
+              </select>
             </div>
+          </div>
+
+          <div class="vis-progress-track" aria-hidden="true">
+            <div id="vis-progress-fill" class="vis-progress-fill"></div>
           </div>
 
           <div class="vis-stage">

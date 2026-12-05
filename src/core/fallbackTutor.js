@@ -249,17 +249,59 @@ function evaluateBuiltInCodeFallback(problemId, text, testsPassed) {
 
   if (problemId === 'product-except-self') {
     const noDiv = !/\/\s*nums/.test(lower);
-    const prefixSuffix = /prefix/.test(lower) && /suffix/.test(lower);
+    const prefixSuffix = /prefix|pre\b/.test(lower) && /suffix|suf\b/.test(lower);
     if ((noDiv && prefixSuffix) || testsPassed) {
       return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
     }
     return {
       isCorrect: false,
-      isPartial: noDiv && /prefix/.test(lower),
+      isPartial: noDiv && /prefix|pre\b/.test(lower),
       evidence: 'Prefix/suffix product passes are incomplete.',
       misconception: 'Incomplete prefix or suffix pass.',
       hint1: 'Do a left-to-right pass storing the product of elements strictly before i.',
       hint2: 'Follow with a right-to-left pass multiplying by the running suffix product after i.'
+    };
+  }
+
+  if (problemId === 'climbing-stairs') {
+    if ((/\b(for|while)\b/.test(lower) && /(n\s*<=\s*2|a\s*\+\s*b)/.test(lower)) || testsPassed) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: /\bfor\b/.test(lower),
+      evidence: 'Bottom-up rolling DP transition is incomplete.',
+      misconception: 'Missing base cases or rolling Fibonacci sum.',
+      hint1: 'Handle n <= 2 first, then iterate from step 3 up to n.',
+      hint2: 'Update two variables representing ways(i-2) and ways(i-1) at each step.'
+    };
+  }
+
+  if (problemId === 'container-most-water') {
+    if ((/\bwhile\b/.test(lower) && /min/.test(lower) && /max/.test(lower)) || testsPassed) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: /(left|l)\b/.test(lower),
+      evidence: 'Two-pointer area calculation or inward step is incomplete.',
+      misconception: 'Missing shorter-wall inward pointer move.',
+      hint1: 'Start left at 0 and right at n - 1, computing width * min(h[left], h[right]).',
+      hint2: 'Always move the pointer pointing to the shorter vertical line inward.'
+    };
+  }
+
+  if (problemId === 'coin-change') {
+    if ((/\bdp\b/.test(lower) && /min/.test(lower) && /-1/.test(lower)) || testsPassed) {
+      return { isCorrect: true, isPartial: false, evidence: '', misconception: 'none', hint1: '', hint2: '' };
+    }
+    return {
+      isCorrect: false,
+      isPartial: /\bdp\b/.test(lower),
+      evidence: 'DP table initialization or coin transition is incomplete.',
+      misconception: 'Greedy fails; bottom-up DP over 1..amount needed.',
+      hint1: 'Initialize dp[0] = 0 and all other amounts to amount + 1.',
+      hint2: 'For each amount a and coin <= a, set dp[a] = min(dp[a], 1 + dp[a - coin]).'
     };
   }
 

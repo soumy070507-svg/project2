@@ -6,7 +6,8 @@ import { createInitialRunState } from '../src/core/stateMachine.js';
 
 test('Catalog excludes Binary Search, marks mostAsked problems, and provides askedCompanies', () => {
   const catalog = getPublicCatalog();
-  assert.ok(catalog.problems.length >= 8);
+  assert.ok(catalog.problems.length >= 16);
+  assert.ok(catalog.categories.length >= 5);
   assert.equal(
     catalog.problems.some((p) => /binary\s*search/i.test(p.title) || p.id.includes('binary')),
     false

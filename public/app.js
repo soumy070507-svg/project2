@@ -8,6 +8,7 @@ const state = {
   catalog: null,
   selectedProblemId: 'two-sum',
   selectedLanguage: 'javascript',
+  selectedCategoryFilter: 'all',
   selectedCompanyFilter: 'all',
   searchQuery: '',
   activeLeftTab: 'description',
@@ -38,6 +39,7 @@ const els = {
   soundLabel: document.getElementById('sound-label'),
   helpBotToggleBtn: document.getElementById('help-bot-toggle-btn'),
   questionSearchInput: document.getElementById('question-search-input'),
+  categoryFilterSelect: document.getElementById('category-filter-select'),
   companyFilterSelect: document.getElementById('company-filter-select'),
   turnCounterText: document.getElementById('turn-counter-text'),
   hintCounterBadge: document.getElementById('hint-counter-badge'),
@@ -68,6 +70,8 @@ const els = {
   visPlayBtn: document.getElementById('vis-play-btn'),
   visNextBtn: document.getElementById('vis-next-btn'),
   visResetBtn: document.getElementById('vis-reset-btn'),
+  visSpeedSelect: document.getElementById('vis-speed-select'),
+  visProgressFill: document.getElementById('vis-progress-fill'),
   visStepBadge: document.getElementById('vis-step-badge'),
   visStepTitle: document.getElementById('vis-step-title'),
   visArrayTrack: document.getElementById('vis-array-track'),
@@ -127,6 +131,7 @@ async function init() {
     state.selectedLanguage = startData.run.language;
 
     renderAIStatus(health);
+    populateCategoryFilter();
     populateCompanyFilter();
     renderBrowserTabs();
     renderLanguagePills();
@@ -208,7 +213,15 @@ function bindEvents() {
     renderCompaniesDirectory();
   });
 
+  els.categoryFilterSelect.addEventListener('change', () => {
+    feedback.notify('tap');
+    state.selectedCategoryFilter = els.categoryFilterSelect.value;
+    renderBrowserTabs();
+    renderCompaniesDirectory();
+  });
+
   els.companyFilterSelect.addEventListener('change', () => {
+    feedback.notify('tap');
     state.selectedCompanyFilter = els.companyFilterSelect.value;
     renderBrowserTabs();
     renderCompaniesDirectory();
@@ -346,6 +359,10 @@ function getActiveProblem() {
 function getFilteredProblems() {
   if (!state.catalog) return [];
   return state.catalog.problems.filter((p) => {
+    const matchesCategory =
+      state.selectedCategoryFilter === 'all' ||
+      p.id === 'custom' ||
+      p.category === state.selectedCategoryFilter;
     const matchesCompany =
       state.selectedCompanyFilter === 'all' ||
       p.id === 'custom' ||
@@ -356,8 +373,19 @@ function getFilteredProblems() {
       p.title.toLowerCase().includes(q) ||
       p.category.toLowerCase().includes(q) ||
       (p.askedCompanies || []).some((c) => c.toLowerCase().includes(q));
-    return matchesCompany && matchesQuery;
+    return matchesCategory && matchesCompany && matchesQuery;
   });
+}
+
+function populateCategoryFilter() {
+  if (!state.catalog) return;
+  els.categoryFilterSelect.innerHTML = '<option value="all">All Topics</option>';
+  for (const cat of state.catalog.categories || []) {
+    const opt = document.createElement('option');
+    opt.value = cat;
+    opt.textContent = cat;
+    els.categoryFilterSelect.appendChild(opt);
+  }
 }
 
 function populateCompanyFilter() {
@@ -594,15 +622,18 @@ function toggleVisPlay() {
   if (state.visIndex >= state.visFrames.length - 1) {
     state.visIndex = 0;
   }
-  els.visPlayBtn.textContent = 'Pause';
+  els.visPlayBtn.textContent = '⏸ Pause';
+  const delay = Number.parseInt(els.visSpeedSelect?.value || '950', 10) || 950;
   state.visTimer = setInterval(() => {
     if (state.visIndex >= state.visFrames.length - 1) {
       stopVisPlay();
+      feedback.notify('complete');
       return;
     }
     state.visIndex += 1;
+    feedback.notify('tap');
     renderVisualizer();
-  }, 1100);
+  }, delay);
 }
 
 function stopVisPlay() {
@@ -610,12 +641,19 @@ function stopVisPlay() {
     clearInterval(state.visTimer);
     state.visTimer = null;
   }
-  els.visPlayBtn.textContent = 'Play';
+  els.visPlayBtn.textContent = '▶ Play';
 }
 
 function renderVisualizer() {
   const frame = state.visFrames[state.visIndex];
   if (!frame) return;
+
+  const pct = state.visFrames.length > 1
+    ? Math.round(((state.visIndex + 1) / state.visFrames.length) * 100)
+    : 100;
+  if (els.visProgressFill) {
+    els.visProgressFill.style.width = `${pct}%`;
+  }
 
   els.visStepBadge.textContent = `Step ${frame.step} / ${state.visFrames.length}`;
   els.visStepTitle.textContent = frame.title;
@@ -623,10 +661,25 @@ function renderVisualizer() {
 
   els.visArrayTrack.innerHTML = '';
   const activeSet = new Set(frame.activeIndices || []);
-  (frame.array || []).forEach((val, idx) => {
+  const arr = frame.array || [];
+  const numericVals = arr.filter((v) => typeof v === 'number' && Number.isFinite(v));
+  const maxAbs = numericVals.length ? Math.max(...numericVals.map((v) => Math.abs(v)), 1) : 1;
+
+  arr.forEach((val, idx) => {
     const cell = document.createElement('div');
     cell.className = `vis-cell ${activeSet.has(idx) ? 'is-active' : ''}`;
-    cell.innerHTML = `<span class="vis-ptr">${escapeHtml(frame.pointerLabels?.[idx] || '')}</span>
+    const ptrText = frame.pointerLabels?.[idx] || '';
+    const ptrHtml = ptrText
+      ? `<span class="vis-ptr"><span class="vis-ptr-pill">▲ ${escapeHtml(ptrText)}</span></span>`
+      : '<span class="vis-ptr"></span>';
+
+    const barHtml =
+      typeof val === 'number' && Number.isFinite(val)
+        ? `<div class="vis-bar" style="height:${Math.max(8, Math.round((Math.abs(val) / maxAbs) * 34))}px"></div>`
+        : '';
+
+    cell.innerHTML = `${ptrHtml}
+      ${barHtml}
       <span class="vis-val">${escapeHtml(String(val))}</span>
       <span class="vis-idx">${idx}</span>`;
     els.visArrayTrack.appendChild(cell);
